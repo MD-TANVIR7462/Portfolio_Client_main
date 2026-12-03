@@ -14,7 +14,7 @@ import DataTable from '@/components/Shared/DataTable/DataTable';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Textarea } from '../../components/common/Textarea';
-import { ImagePreview } from '../../components/common/ImagePreview';
+import { ImageUpload } from '../../components/common/ImageUpload';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { ErrorState } from '../../components/common/FeedbackStates';
@@ -56,6 +56,7 @@ export const AdminTestimonials = () => {
     handleSubmit,
     watch,
     reset,
+    setValue,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(testimonialSchema),
@@ -263,13 +264,14 @@ export const AdminTestimonials = () => {
             />
           </div>
 
-          <Input
-            label="Avatar Image URL"
-            placeholder="https://images.unsplash.com/..."
+          <ImageUpload
+            label="Author Avatar"
+            folder="portfolio/testimonials"
+            value={avatarValue}
+            onChange={(url) => setValue('avatar', url, { shouldValidate: true, shouldDirty: true })}
+            previewClassName="w-16 h-16 rounded-full"
             error={errors.avatar?.message}
-            {...register('avatar')}
           />
-          <ImagePreview src={avatarValue} aspectRatio="aspect-square w-16 h-16 mx-auto rounded-full" previewLabel="Avatar Preview" />
 
           <Input
             label="Rating (1 - 5 stars)"

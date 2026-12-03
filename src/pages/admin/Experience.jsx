@@ -14,7 +14,7 @@ import DataTable from '@/components/Shared/DataTable/DataTable';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Textarea } from '../../components/common/Textarea';
-import { ImagePreview } from '../../components/common/ImagePreview';
+import { ImageUpload } from '../../components/common/ImageUpload';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { ErrorState } from '../../components/common/FeedbackStates';
@@ -62,6 +62,7 @@ export const AdminExperience = () => {
     handleSubmit,
     watch,
     reset,
+    setValue,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(experienceSchema),
@@ -332,22 +333,21 @@ export const AdminExperience = () => {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              label="Company Logo URL"
-              placeholder="https://..."
-              error={errors.companyLogo?.message}
-              {...register('companyLogo')}
-            />
-            <Input
-              label="Location"
-              placeholder="San Francisco, CA / Remote"
-              error={errors.location?.message}
-              {...register('location')}
-            />
-          </div>
+          <ImageUpload
+            label="Company Logo"
+            folder="portfolio/companies"
+            value={companyLogoValue}
+            onChange={(url) => setValue('companyLogo', url, { shouldValidate: true, shouldDirty: true })}
+            previewClassName="w-16 h-16 rounded-xl"
+            error={errors.companyLogo?.message}
+          />
 
-          <ImagePreview src={companyLogoValue} aspectRatio="aspect-square w-16 h-16 mx-auto" previewLabel="Logo Preview" />
+          <Input
+            label="Location"
+            placeholder="San Francisco, CA / Remote"
+            error={errors.location?.message}
+            {...register('location')}
+          />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input

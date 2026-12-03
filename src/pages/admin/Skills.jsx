@@ -13,7 +13,7 @@ import {
 import DataTable from '@/components/Shared/DataTable/DataTable';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
-import { ImagePreview } from '@/components/common/ImagePreview';
+import { ImageUpload } from '@/components/common/ImageUpload';
 import { Modal } from '@/components/common/Modal';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { ErrorState } from '@/components/common/FeedbackStates';
@@ -54,6 +54,7 @@ export const AdminSkills = () => {
     handleSubmit,
     watch,
     reset,
+    setValue,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(skillSchema),
@@ -283,14 +284,15 @@ export const AdminSkills = () => {
             {...register('proficiency')}
           />
 
-          <Input
-            label="Icon URL (SVG / PNG)"
-            placeholder="https://cdn.jsdelivr.net/..."
+          <ImageUpload
+            label="Skill Icon (SVG / PNG / WEBP)"
+            folder="portfolio/skills"
+            value={iconValue}
+            onChange={(url) => setValue('icon', url, { shouldValidate: true, shouldDirty: true })}
+            previewClassName="w-16 h-16 rounded-xl p-1"
+            placeholder="https://cdn.jsdelivr.net/... or upload icon"
             error={errors.icon?.message}
-            {...register('icon')}
           />
-
-          <ImagePreview src={iconValue} aspectRatio="aspect-square h-40 w-40 mx-auto" previewLabel="Icon Preview" />
 
           <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800">
             <Switch

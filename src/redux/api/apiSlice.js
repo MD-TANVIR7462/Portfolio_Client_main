@@ -571,6 +571,22 @@ export const apiSlice = createApi({
       query: () => '/admin/stats',
       providesTags: ['Stats'],
     }),
+
+    // UPLOAD (CLOUDINARY)
+    getUploadSignature: builder.mutation({
+      query: (data) => ({
+        url: '/upload/signature',
+        method: 'POST',
+        body: data,
+      }),
+    }),
+    uploadImage: builder.mutation({
+      query: (data) => ({
+        url: '/upload',
+        method: 'POST',
+        body: data,
+      }),
+    }),
   }),
 });
 
@@ -630,4 +646,6 @@ export const {
   useUpdateSettingsMutation,
   useSeedDatabaseMutation,
   useGetAdminStatsQuery,
+  useGetUploadSignatureMutation,
+  useUploadImageMutation,
 } = apiSlice;

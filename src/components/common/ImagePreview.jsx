@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { FiImage, FiAlertCircle } from 'react-icons/fi';
 import { handleImageError } from '../../utils/imageFallback';
 
@@ -10,6 +10,10 @@ export const ImagePreview = ({
   previewLabel = 'Live Preview',
 }) => {
   const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
 
   return (
     <div className="flex flex-col gap-1.5 w-full">

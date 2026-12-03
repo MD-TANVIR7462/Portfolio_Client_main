@@ -8,7 +8,7 @@ import { useGetSettingsQuery, useUpdateSettingsMutation, useSeedDatabaseMutation
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Textarea } from '../../components/common/Textarea';
-import { ImagePreview } from '../../components/common/ImagePreview';
+import { ImageUpload } from '../../components/common/ImageUpload';
 import { Skeleton } from '../../components/common/Skeleton';
 import { ErrorState } from '../../components/common/FeedbackStates';
 import { Switch } from '../../components/common/Switch';
@@ -557,23 +557,22 @@ export const AdminSettings = () => {
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <Input
-              label="Logo Image URL"
-              placeholder="https://images.unsplash.com/..."
+            <ImageUpload
+              label="Brand Logo"
+              folder="portfolio/branding"
+              value={logoValue}
+              onChange={(url) => setValue('logo', url, { shouldValidate: true, shouldDirty: true })}
+              previewClassName="w-20 h-20 rounded-xl"
               error={errors.logo?.message}
-              {...register('logo')}
             />
-            <Input
-              label="Favicon Image URL"
-              placeholder="https://images.unsplash.com/..."
+            <ImageUpload
+              label="Site Favicon"
+              folder="portfolio/branding"
+              value={faviconValue}
+              onChange={(url) => setValue('favicon', url, { shouldValidate: true, shouldDirty: true })}
+              previewClassName="w-14 h-14 rounded-xl"
               error={errors.favicon?.message}
-              {...register('favicon')}
             />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <ImagePreview src={logoValue} aspectRatio="aspect-square w-20 h-20 mx-auto" previewLabel="Logo Preview" />
-            <ImagePreview src={faviconValue} aspectRatio="aspect-square w-12 h-12 mx-auto" previewLabel="Favicon Preview" />
           </div>
 
           <Input

@@ -24,6 +24,7 @@ import { useAuth } from '@/hooks/useAuth';
 import DataTable from '@/components/Shared/DataTable/DataTable';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
+import { ImageUpload } from '@/components/common/ImageUpload';
 import { Modal } from '@/components/common/Modal';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { ErrorState } from '@/components/common/FeedbackStates';
@@ -32,7 +33,7 @@ const adminSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Valid email address is required'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
-  avatar: z.string().url('Must be a valid URL').or(z.literal('')),
+  avatar: z.string().url('Must be a valid URL').or(z.literal('')).optional(),
 });
 
 export const AdminUsers = () => {
@@ -68,6 +69,8 @@ export const AdminUsers = () => {
   const {
     register,
     handleSubmit,
+    watch,
+    setValue,
     reset,
     formState: { errors },
   } = useForm({
@@ -79,6 +82,8 @@ export const AdminUsers = () => {
       avatar: '',
     },
   });
+
+  const avatarValue = watch('avatar');
 
   const openCreateModal = () => {
     reset({
@@ -340,11 +345,13 @@ export const AdminUsers = () => {
             {...register('password')}
           />
 
-          <Input
-            label="Avatar Photo URL (Optional)"
-            placeholder="https://images.unsplash.com/..."
+          <ImageUpload
+            label="Avatar Photo (Optional)"
+            folder="portfolio/users"
+            value={avatarValue}
+            onChange={(url) => setValue('avatar', url, { shouldValidate: true, shouldDirty: true })}
+            previewClassName="w-16 h-16 rounded-full"
             error={errors.avatar?.message}
-            {...register('avatar')}
           />
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">

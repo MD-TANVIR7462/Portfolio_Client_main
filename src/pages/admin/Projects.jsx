@@ -14,7 +14,7 @@ import DataTable from '@/components/Shared/DataTable/DataTable';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import { Textarea } from '@/components/common/Textarea';
-import { ImagePreview } from '@/components/common/ImagePreview';
+import { ImageUpload, GalleryUpload } from '@/components/common/ImageUpload';
 import { Modal } from '@/components/common/Modal';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { ErrorState } from '@/components/common/FeedbackStates';
@@ -70,6 +70,7 @@ export const AdminProjects = () => {
     handleSubmit,
     watch,
     reset,
+    setValue,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(projectFormSchema),
@@ -80,6 +81,7 @@ export const AdminProjects = () => {
   });
 
   const thumbnailValue = watch('thumbnail');
+  const galleryImagesValue = watch('galleryImagesString');
 
   const openCreateModal = () => {
     setEditingProject(null);
@@ -374,23 +376,22 @@ return (
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              label="Thumbnail Image URL"
-              placeholder="https://images.unsplash.com/photo-..."
-              helperText="Paste direct URL. Live preview renders below."
-              error={errors.thumbnail?.message}
-              {...register('thumbnail')}
-            />
-            <Input
-              label="Technologies (comma separated)"
-              placeholder="React, RTK Query, Node.js"
-              error={errors.techStackString?.message}
-              {...register('techStackString')}
-            />
-          </div>
+          <ImageUpload
+            label="Project Thumbnail"
+            folder="portfolio/projects"
+            value={thumbnailValue}
+            onChange={(url) => setValue('thumbnail', url, { shouldValidate: true, shouldDirty: true })}
+            previewClassName="w-28 h-20 rounded-xl"
+            helperText="Upload thumbnail directly to Cloudinary or paste a direct URL."
+            error={errors.thumbnail?.message}
+          />
 
-          <ImagePreview src={thumbnailValue} previewLabel="Thumbnail Live Preview" />
+          <Input
+            label="Technologies (comma separated)"
+            placeholder="React, RTK Query, Node.js"
+            error={errors.techStackString?.message}
+            {...register('techStackString')}
+          />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
@@ -437,12 +438,12 @@ return (
             />
           </div>
 
-          <Textarea
-            label="Additional Screenshot Gallery URLs (one per line)"
-            rows={2}
-            placeholder="https://images.unsplash.com/...&#10;https://images.unsplash.com/..."
+          <GalleryUpload
+            label="Additional Screenshot Gallery (Upload or paste URLs one per line)"
+            folder="portfolio/projects/gallery"
+            value={galleryImagesValue}
+            onChange={(val) => setValue('galleryImagesString', val, { shouldValidate: true, shouldDirty: true })}
             error={errors.galleryImagesString?.message}
-            {...register('galleryImagesString')}
           />
 
           <Textarea

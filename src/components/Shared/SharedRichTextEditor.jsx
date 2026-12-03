@@ -35,10 +35,12 @@ import {
   AlignRight,
   RotateCcw,
   RotateCw,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
+import { useCloudinaryUpload } from '@/hooks/useCloudinaryUpload';
 
 /* ============================================================================
  * CONSTANTS
@@ -537,10 +539,13 @@ export const SharedRichTextEditor = ({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const editableRef = useRef(null);
+  const imageInputRef = useRef(null);
+  const savedRangeRef = useRef(null);
   const initialSnapshotRef = useRef({ title: initialTitle, data: initialValue, active: initialActive });
 
   const stats = useDocumentStats(editorData);
   const { copied, copy } = useCopyToClipboard();
+  const { uploadImage, isUploading: isUploadingInlineImage } = useCloudinaryUpload('portfolio/articles');
 
   useEffect(() => {
     setDocTitle(initialTitle);
@@ -600,6 +605,39 @@ export const SharedRichTextEditor = ({
     const url = prompt('Enter link URL:');
     if (url) {
       handleFormat('createLink', url);
+    }
+  };
+
+  const handleTriggerImageUpload = () => {
+    const selection = window.getSelection();
+    if (selection && selection.rangeCount > 0) {
+      savedRangeRef.current = selection.getRangeAt(0).cloneRange();
+    }
+    imageInputRef.current?.click();
+  };
+
+  const handleInlineImageChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const url = await uploadImage(file, 'portfolio/articles');
+      if (editableRef.current) {
+        editableRef.current.focus();
+        if (savedRangeRef.current) {
+          const selection = window.getSelection();
+          selection?.removeAllRanges();
+          selection?.addRange(savedRangeRef.current);
+          savedRangeRef.current = null;
+        }
+        const safeAlt = String(file.name || 'Article image').replace(/"/g, '&quot;');
+        const imgHtml = `<p><img src="${url}" alt="${safeAlt}" style="max-width:100%;border-radius:12px;margin:12px 0;" /></p>`;
+        document.execCommand('insertHTML', false, imgHtml);
+        setEditorData(editableRef.current.innerHTML);
+      }
+    } catch {
+      // Error toast already handled in useCloudinaryUpload
     }
   };
 
@@ -1042,6 +1080,26 @@ export const SharedRichTextEditor = ({
               title="Insert Table"
             >
               <Table className="w-3.5 h-3.5" />
+            </button>
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/*,.svg"
+              onChange={handleInlineImageChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={isUploadingInlineImage}
+              onClick={handleTriggerImageUpload}
+              className="inline-flex items-center gap-1 p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300 disabled:opacity-50"
+              title="Upload & Insert Image"
+            >
+              {isUploadingInlineImage ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />
+              ) : (
+                <ImageIcon className="w-3.5 h-3.5" />
+              )}
             </button>
             <span className="w-px h-4 bg-slate-300 dark:bg-zinc-700 mx-1" />
 

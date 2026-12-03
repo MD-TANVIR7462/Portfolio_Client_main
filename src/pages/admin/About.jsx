@@ -7,7 +7,7 @@ import { useGetAboutQuery, useUpdateAboutMutation } from '@/redux/api/apiSlice';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Textarea } from '../../components/common/Textarea';
-import { ImagePreview } from '../../components/common/ImagePreview';
+import { ImageUpload } from '../../components/common/ImageUpload';
 import { Skeleton } from '../../components/common/Skeleton';
 import { ErrorState } from '../../components/common/FeedbackStates';
 
@@ -34,6 +34,7 @@ export const AdminAbout = () => {
     handleSubmit,
     watch,
     reset,
+    setValue,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(aboutSchema),
@@ -104,26 +105,21 @@ export const AdminAbout = () => {
             {...register('tagline')}
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <Input
-              label="Profile Photo URL"
-              placeholder="https://images.unsplash.com/..."
-              helperText="URL to high-res profile photo."
-              error={errors.profileImage?.message}
-              {...register('profileImage')}
-            />
-            <Input
-              label="Resume PDF URL"
-              placeholder="https://example.com/resume.pdf"
-              error={errors.resumeUrl?.message}
-              {...register('resumeUrl')}
-            />
-          </div>
+          <ImageUpload
+            label="Profile Photo"
+            folder="portfolio/about"
+            value={profileImageValue}
+            onChange={(url) => setValue('profileImage', url, { shouldValidate: true, shouldDirty: true })}
+            previewClassName="w-24 h-24 rounded-2xl"
+            helperText="Upload a profile photo directly or paste an image URL."
+            error={errors.profileImage?.message}
+          />
 
-          <ImagePreview
-            src={profileImageValue}
-            aspectRatio="aspect-square w-32 h-32 rounded-2xl mx-auto"
-            previewLabel="Profile Photo Preview"
+          <Input
+            label="Resume PDF URL"
+            placeholder="https://example.com/resume.pdf"
+            error={errors.resumeUrl?.message}
+            {...register('resumeUrl')}
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">

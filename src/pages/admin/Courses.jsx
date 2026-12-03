@@ -14,7 +14,7 @@ import DataTable from '@/components/Shared/DataTable/DataTable';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import { Textarea } from '@/components/common/Textarea';
-import { ImagePreview } from '@/components/common/ImagePreview';
+import { ImageUpload } from '@/components/common/ImageUpload';
 import { Modal } from '@/components/common/Modal';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { ErrorState } from '@/components/common/FeedbackStates';
@@ -62,6 +62,7 @@ export const AdminCourses = () => {
     handleSubmit,
     watch,
     reset,
+    setValue,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(courseSchema),
@@ -415,17 +416,13 @@ export const AdminCourses = () => {
             </div>
           </div>
 
-          <Input
-            label="Thumbnail Image URL"
-            placeholder="https://images.unsplash.com/..."
+          <ImageUpload
+            label="Course Thumbnail"
+            folder="portfolio/courses"
+            value={thumbnailValue}
+            onChange={(url) => setValue('thumbnail', url, { shouldValidate: true, shouldDirty: true })}
+            previewClassName="w-28 h-20 rounded-xl"
             error={errors.thumbnail?.message}
-            {...register('thumbnail')}
-          />
-
-          <ImagePreview
-            src={thumbnailValue}
-            aspectRatio="aspect-video w-36 mx-auto"
-            previewLabel="Course Thumbnail Preview"
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

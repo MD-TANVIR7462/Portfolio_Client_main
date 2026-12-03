@@ -12,6 +12,7 @@ import { Button } from '@/components/common/Button';
 import { Modal } from '@/components/common/Modal';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { ErrorState } from '@/components/common/FeedbackStates';
+import { ImageUpload } from '@/components/common/ImageUpload';
 import SharedRichTextEditor, { STATUS } from '@/components/Shared/SharedRichTextEditor';
 
 export const AdminBlogs = () => {
@@ -277,19 +278,16 @@ export const AdminBlogs = () => {
         maxWidth="max-w-5xl"
       >
         <div className="space-y-4">
+          <ImageUpload
+            label="Article Cover Image"
+            folder="portfolio/blogs"
+            value={blogCoverImage}
+            onChange={setBlogCoverImage}
+            previewClassName="w-28 h-20 rounded-xl"
+            placeholder="https://images.unsplash.com/... or upload cover"
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                Cover Image URL
-              </label>
-              <input
-                type="text"
-                value={blogCoverImage}
-                onChange={(e) => setBlogCoverImage(e.target.value)}
-                placeholder="https://images.unsplash.com/..."
-                className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
             <div>
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
                 Tags (Comma separated)
@@ -299,22 +297,21 @@ export const AdminBlogs = () => {
                 value={blogTags}
                 onChange={(e) => setBlogTags(e.target.value)}
                 placeholder="React, Next.js, Architecture"
-                className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
               />
             </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-              Short Excerpt / SEO Meta Summary
-            </label>
-            <input
-              type="text"
-              value={blogExcerpt}
-              onChange={(e) => setBlogExcerpt(e.target.value)}
-              placeholder="Brief summary displayed on cards and search engines..."
-              className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-            />
+            <div>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                Short Excerpt / SEO Meta Summary
+              </label>
+              <input
+                type="text"
+                value={blogExcerpt}
+                onChange={(e) => setBlogExcerpt(e.target.value)}
+                placeholder="Brief summary displayed on cards and search engines..."
+                className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+            </div>
           </div>
 
           <SharedRichTextEditor
