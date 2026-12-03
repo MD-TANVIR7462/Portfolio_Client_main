@@ -170,12 +170,15 @@ export const ProjectCard = ({ project, index = 0, variant = 'grid' }) => {
       transition={{ delay: Math.min(index * 0.06, 0.3), duration: 0.45 }}
       className="group relative rounded-3xl bg-white dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800/90 hover:border-teal-500/50 dark:hover:border-teal-500/50 shadow-sm hover:shadow-2xl hover:shadow-teal-500/10 hover:-translate-y-2 transition-all duration-300 flex flex-col justify-between overflow-hidden"
     >
+      {/* Top gradient accent line on hover */}
+      <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-teal-500 via-emerald-400 to-cyan-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10" />
+
       {/* Subtle Card Accent Gradient on Hover */}
       <div className="absolute inset-0 bg-gradient-to-b from-teal-500/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
 
       <div className="p-6">
         {/* Visual Frame */}
-        <div className="relative aspect-video rounded-2xl overflow-hidden bg-slate-950 mb-6 group/image shadow-md border border-slate-200/50 dark:border-slate-800">
+        <div className="relative aspect-[16/10] rounded-2xl overflow-hidden bg-slate-950 mb-5 group/image shadow-md border border-slate-200/50 dark:border-slate-800">
           <img
             src={project.thumbnail}
             alt={project.title}
@@ -184,13 +187,22 @@ export const ProjectCard = ({ project, index = 0, variant = 'grid' }) => {
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent pointer-events-none" />
 
-          {/* Category & Status Pill */}
-          <div className="absolute top-3 left-3 flex flex-wrap gap-2">
-            <span className="px-3 py-1 rounded-xl text-[10px] font-mono font-bold bg-slate-950/90 text-teal-300 backdrop-blur-md border border-teal-500/30 shadow-xs">
-              {project.category}
-            </span>
+          {/* Category & Status Pills */}
+          <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="px-3 py-1 rounded-xl text-[10px] font-mono font-bold bg-slate-950/90 text-teal-300 backdrop-blur-md border border-teal-500/30 shadow-xs">
+                {project.category}
+              </span>
+              {project.status === 'ongoing' && (
+                <span className="px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold bg-emerald-950/90 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Active
+                </span>
+              )}
+            </div>
+
             {project.featured && (
-              <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 flex items-center gap-1 shadow-xs">
+              <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 flex items-center gap-1 shadow-xs shrink-0">
                 <FiStar className="w-3 h-3 fill-slate-950" />
                 Featured
               </span>
