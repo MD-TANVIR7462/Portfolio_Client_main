@@ -123,12 +123,13 @@ export const Projects = () => {
         <div className="mt-14 flex justify-center">
           <Link
             to="/projects"
-            className="group inline-flex items-center gap-3 px-7 py-3.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-mono text-xs sm:text-sm font-bold shadow-lg shadow-slate-900/10 dark:shadow-white/10 hover:bg-teal-600 dark:hover:bg-teal-400 hover:text-white dark:hover:text-slate-950 transition-all duration-300"
+            className="group inline-flex items-center gap-2.5 px-6 py-4 rounded-2xl border border-slate-300 dark:border-slate-700/80 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-teal-500/50 dark:hover:border-teal-500/50 text-slate-900 dark:text-white font-bold text-xs uppercase tracking-wider hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm"
           >
+            <FiLayers className="w-4 h-4 text-teal-500" />
             <span>
               View All Projects{totalAllProjects > 0 ? ` (${totalAllProjects})` : ''}
             </span>
-            <FiArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            <FiArrowRight className="w-4 h-4 text-teal-500 group-hover:translate-x-1 transition-transform" />
           </Link>
         </div>
       </div>

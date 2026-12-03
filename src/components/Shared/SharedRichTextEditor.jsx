@@ -46,12 +46,8 @@ import {
   RotateCcw,
   RotateCw,
   Image as ImageIcon,
+  Upload,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
-import { useCloudinaryUpload } from '@/hooks/useCloudinaryUpload';
-import { ImageUpload } from '@/components/common/ImageUpload';
 
 /* ============================================================================
  * CONSTANTS
@@ -73,6 +69,90 @@ const STATUS = Object.freeze({
   SAVED: 'saved',
   ERROR: 'error',
 });
+
+/* ============================================================================
+ * SELF-CONTAINED LOCAL IMAGE PROCESSOR (NO BACKEND UPLOAD REQUIRED)
+ * Resizes & compresses local raster images via HTML5 Canvas into clean DataURLs
+ * so images embed directly in HTML and work across any project out of the box.
+ * ========================================================================== */
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function processLocalImageFile(
+  file,
+  { maxSizeMB = 10, maxWidth = 1200, quality = 0.82 } = {}
+) {
+  if (!file) throw new Error('No file provided.');
+
+  const fileName = String(file.name || '').toLowerCase();
+  const isSvg = fileName.endsWith('.svg') || file.type === 'image/svg+xml';
+  const isGif = fileName.endsWith('.gif') || file.type === 'image/gif';
+  const isIco = fileName.endsWith('.ico') || file.type === 'image/x-icon';
+
+  if (!file.type?.startsWith('image/') && !isSvg && !isIco) {
+    throw new Error('Please choose a valid image file (PNG, JPG, WEBP, SVG, GIF).');
+  }
+
+  if (file.size > maxSizeMB * 1024 * 1024) {
+    throw new Error(`Image must be ${maxSizeMB} MB or smaller.`);
+  }
+
+  const originalDataUrl = await readFileAsDataUrl(file);
+
+  // Preserve vector SVG, animated GIF, and ICO directly without rasterizing
+  if (isSvg || isGif || isIco || typeof document === 'undefined') {
+    return originalDataUrl;
+  }
+
+  return await new Promise((resolve) => {
+    const img = new window.Image();
+    img.onload = () => {
+      try {
+        let targetWidth = img.naturalWidth || img.width;
+        let targetHeight = img.naturalHeight || img.height;
+
+        if (!targetWidth || !targetHeight) {
+          resolve(originalDataUrl);
+          return;
+        }
+
+        if (targetWidth > maxWidth) {
+          targetHeight = Math.round((targetHeight * maxWidth) / targetWidth);
+          targetWidth = maxWidth;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(originalDataUrl);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+        // Prefer WebP when supported for significantly smaller DataURLs; fallback to JPEG
+        const webpDataUrl = canvas.toDataURL('image/webp', quality);
+        const compressed = webpDataUrl.startsWith('data:image/webp')
+          ? webpDataUrl
+          : canvas.toDataURL('image/jpeg', quality);
+
+        resolve(compressed.length < originalDataUrl.length ? compressed : originalDataUrl);
+      } catch {
+        resolve(originalDataUrl);
+      }
+    };
+    img.onerror = () => resolve(originalDataUrl);
+    img.src = originalDataUrl;
+  });
+}
 
 /* ============================================================================
  * PASTE & HTML SANITIZATION HELPERS
@@ -273,14 +353,27 @@ const ActiveSwitch = memo(function ActiveSwitch({
 
   return (
     <div className="inline-flex items-center gap-2 select-none">
-      <Switch
+      <button
         id={id}
-        checked={active}
-        onCheckedChange={onChange}
+        type="button"
+        role="switch"
+        aria-checked={active}
         disabled={disabled}
+        onClick={() => !disabled && onChange?.(!active)}
         aria-label={`Document status: ${active ? labels.on : labels.off}`}
-      />
-      <Label
+        className={[
+          'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 disabled:cursor-not-allowed disabled:opacity-50',
+          active ? 'bg-teal-600' : 'bg-slate-300 dark:bg-zinc-700',
+        ].join(' ')}
+      >
+        <span
+          className={[
+            'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out',
+            active ? 'translate-x-4' : 'translate-x-0',
+          ].join(' ')}
+        />
+      </button>
+      <label
         htmlFor={id}
         className={[
           'text-[11px] font-semibold uppercase tracking-wide cursor-pointer transition-colors',
@@ -288,7 +381,7 @@ const ActiveSwitch = memo(function ActiveSwitch({
         ].join(' ')}
       >
         {active ? labels.on : labels.off}
-      </Label>
+      </label>
     </div>
   );
 });
@@ -709,6 +802,10 @@ export const SharedRichTextEditor = ({
   onSubmit,
   onChange,
   onActiveChange,
+  onImageUpload,
+  maxImageSizeMB = 10,
+  maxImageWidth = 1200,
+  imageQuality = 0.82,
 }) => {
   const resolvedDefaultTab = initialViewMode || defaultTab || VIEW_MODES.EDITOR;
   const [docTitle, setDocTitle] = useState(initialTitle);
@@ -726,15 +823,35 @@ export const SharedRichTextEditor = ({
   const [imageCaptionDraft, setImageCaptionDraft] = useState('');
   const [imageWidthDraft, setImageWidthDraft] = useState('100%');
   const [imageAlignDraft, setImageAlignDraft] = useState('center');
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
+  const [isDraggingModalImage, setIsDraggingModalImage] = useState(false);
 
   const editableRef = useRef(null);
+  const modalFileInputRef = useRef(null);
   const savedRangeRef = useRef(null);
   const initialSnapshotRef = useRef({ title: initialTitle, data: initialValue, active: initialActive });
 
   const stats = useDocumentStats(editorData);
   const { copied, copy } = useCopyToClipboard();
-  const { uploadImage, uploadMultipleImages, isUploading: isUploadingInlineImage } =
-    useCloudinaryUpload('portfolio/articles');
+
+  const resolveImageSource = useCallback(
+    async (file) => {
+      if (typeof onImageUpload === 'function') {
+        try {
+          const uploadedUrl = await onImageUpload(file);
+          if (uploadedUrl) return uploadedUrl;
+        } catch (err) {
+          console.warn('[RTE] External onImageUpload failed, falling back to local embed:', err);
+        }
+      }
+      return await processLocalImageFile(file, {
+        maxSizeMB: maxImageSizeMB,
+        maxWidth: maxImageWidth,
+        quality: imageQuality,
+      });
+    },
+    [onImageUpload, maxImageSizeMB, maxImageWidth, imageQuality]
+  );
 
   useEffect(() => {
     setDocTitle(initialTitle);
@@ -852,19 +969,23 @@ export const SharedRichTextEditor = ({
     );
     if (imageFile) {
       e.preventDefault();
+      setIsProcessingImage(true);
       try {
-        const url = await uploadImage(imageFile, 'portfolio/articles');
+        const src = await resolveImageSource(imageFile);
         const safeAlt = String(imageFile.name || 'Pasted image').replace(/"/g, '&quot;');
         document.execCommand(
           'insertHTML',
           false,
-          `<p><img src="${url}" alt="${safeAlt}" style="max-width:100%;border-radius:12px;margin:12px 0;" /></p>`
+          `<p><img src="${src}" alt="${safeAlt}" style="max-width:100%;height:auto;border-radius:12px;margin:12px 0;" /></p>`
         );
         if (editableRef.current) {
           setEditorData(editableRef.current.innerHTML);
         }
-      } catch {
-        // Toast handled in hook
+        showToast('Image inserted.', 'success');
+      } catch (err) {
+        showToast(err?.message || 'Could not process pasted image.', 'error');
+      } finally {
+        setIsProcessingImage(false);
       }
       return;
     }
@@ -990,6 +1111,23 @@ export const SharedRichTextEditor = ({
     }, 30);
   };
 
+  const handleModalImageFile = async (file) => {
+    if (!file) return;
+    setIsProcessingImage(true);
+    try {
+      const src = await resolveImageSource(file);
+      setImageUrlDraft(src);
+      if (!imageCaptionDraft && file.name) {
+        setImageCaptionDraft(file.name.replace(/\.[^/.]+$/, ''));
+      }
+      showToast('Image ready to insert.', 'success');
+    } catch (err) {
+      showToast(err?.message || 'Failed to read image.', 'error');
+    } finally {
+      setIsProcessingImage(false);
+    }
+  };
+
   const handleEditorDrop = async (e) => {
     const imageFiles = Array.from(e.dataTransfer?.files || []).filter(
       (f) => f.type?.startsWith('image/') || f.name?.toLowerCase().endsWith('.svg')
@@ -997,14 +1135,25 @@ export const SharedRichTextEditor = ({
     if (imageFiles.length === 0) return;
 
     e.preventDefault();
+    setIsProcessingImage(true);
     try {
-      const urls = await uploadMultipleImages(imageFiles, 'portfolio/articles');
+      const urls = [];
+      for (const file of imageFiles) {
+        const src = await resolveImageSource(file);
+        urls.push(src);
+      }
       const combinedHtml = urls
-        .map((url, idx) => buildImageHtml(url, imageFiles[idx]?.name || 'Article image'))
+        .map((src, idx) => buildImageHtml(src, imageFiles[idx]?.name || 'Article image'))
         .join('');
       insertHtmlAtCursor(combinedHtml);
-    } catch {
-      // Toast handled in hook
+      showToast(
+        urls.length === 1 ? 'Image inserted!' : `${urls.length} images inserted!`,
+        'success'
+      );
+    } catch (err) {
+      showToast(err?.message || 'Failed to embed dropped image(s).', 'error');
+    } finally {
+      setIsProcessingImage(false);
     }
   };
 
@@ -1302,11 +1451,11 @@ export const SharedRichTextEditor = ({
               <Trash2 className="w-4 h-4" />
             </button>
 
-            <Button
+            <button
               type="button"
               onClick={handleSubmit}
               disabled={isSubmitting || disabled}
-              className="bg-teal-600 hover:bg-teal-700 text-white flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl"
+              className="bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:pointer-events-none text-white inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl shadow-sm transition-colors cursor-pointer"
             >
               {isSubmitting ? (
                 <Loader2 className="w-4 h-4 animate-spin text-white" />
@@ -1316,7 +1465,7 @@ export const SharedRichTextEditor = ({
                 <Save className="w-4 h-4" />
               )}
               {buttonLabel}
-            </Button>
+            </button>
           </div>
         </div>
 
@@ -1610,12 +1759,12 @@ export const SharedRichTextEditor = ({
             </button>
             <button
               type="button"
-              disabled={isUploadingInlineImage}
+              disabled={isProcessingImage}
               onClick={handleOpenImageModal}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 hover:bg-teal-50 dark:hover:bg-teal-950/50 rounded-lg text-xs font-semibold text-teal-700 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/80 bg-teal-50/60 dark:bg-teal-950/30 disabled:opacity-50 cursor-pointer transition-colors"
-              title="Insert Image (Upload or URL)"
+              title="Insert Image (Local File, Drag & Drop, or URL)"
             >
-              {isUploadingInlineImage ? (
+              {isProcessingImage ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />
               ) : (
                 <ImageIcon className="w-3.5 h-3.5" />
@@ -1806,14 +1955,96 @@ export const SharedRichTextEditor = ({
               </button>
             </div>
 
-            <ImageUpload
-              label="Upload Image or Paste Image URL"
-              folder="portfolio/articles"
-              value={imageUrlDraft}
-              onChange={setImageUrlDraft}
-              previewClassName="w-24 h-20 rounded-xl"
-              placeholder="https://res.cloudinary.com/... or https://..."
-            />
+            {/* Self-Contained Image Picker / Drag & Drop / Direct URL */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                Select Local Image or Paste Image URL
+              </label>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingModalImage(true);
+                }}
+                onDragLeave={() => setIsDraggingModalImage(false)}
+                onDrop={async (e) => {
+                  e.preventDefault();
+                  setIsDraggingModalImage(false);
+                  const file = e.dataTransfer?.files?.[0];
+                  await handleModalImageFile(file);
+                }}
+                className={`rounded-2xl border p-3.5 transition-all bg-slate-50/70 dark:bg-zinc-950/60 ${
+                  isDraggingModalImage
+                    ? 'border-teal-500 bg-teal-50/40 dark:bg-teal-950/30 ring-2 ring-teal-500/20'
+                    : 'border-slate-200 dark:border-zinc-800'
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row items-center gap-3.5">
+                  <div className="relative w-24 h-20 rounded-xl shrink-0 overflow-hidden border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex items-center justify-center">
+                    {isProcessingImage ? (
+                      <Loader2 className="w-5 h-5 text-teal-500 animate-spin" />
+                    ) : imageUrlDraft ? (
+                      <>
+                        <img
+                          src={imageUrlDraft}
+                          alt="Preview"
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setImageUrlDraft('')}
+                          title="Clear image"
+                          className="absolute top-1 right-1 p-0.5 rounded-full bg-slate-900/75 text-white hover:bg-rose-600 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </>
+                    ) : (
+                      <ImageIcon className="w-6 h-6 text-slate-400 opacity-60" />
+                    )}
+                  </div>
+
+                  <div className="flex-1 w-full space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={modalFileInputRef}
+                        type="file"
+                        accept="image/*,.svg,.ico"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          await handleModalImageFile(file);
+                        }}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={isProcessingImage}
+                        onClick={() => modalFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white cursor-pointer disabled:opacity-60"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        {isProcessingImage
+                          ? 'Processing...'
+                          : imageUrlDraft
+                          ? 'Replace File'
+                          : 'Choose Image File'}
+                      </button>
+                      <span className="text-[11px] text-slate-400 dark:text-zinc-500">
+                        {onImageUpload ? 'or drag & drop' : 'auto-compressed locally (no server upload needed)'}
+                      </span>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={imageUrlDraft}
+                      onChange={(e) => setImageUrlDraft(e.target.value)}
+                      placeholder="Or paste any image URL (https://...)"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-slate-900 dark:text-zinc-100 outline-none focus:border-teal-500"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
 
             <div>
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
@@ -1900,6 +2131,10 @@ SharedRichTextEditor.propTypes = {
   onSubmit: PropTypes.func,
   onChange: PropTypes.func,
   onActiveChange: PropTypes.func,
+  onImageUpload: PropTypes.func,
+  maxImageSizeMB: PropTypes.number,
+  maxImageWidth: PropTypes.number,
+  imageQuality: PropTypes.number,
 };
 
 export { VIEW_MODES, STATUS };
