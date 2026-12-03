@@ -11,6 +11,7 @@ import { ProtectedRoute } from './ProtectedRoute';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { Dashboard } from '../pages/admin/Dashboard';
 import { AdminProjects } from '../pages/admin/Projects';
+import { AdminGallery } from '../pages/admin/Gallery';
 import { AdminSkills } from '../pages/admin/Skills';
 import { AdminExperience } from '../pages/admin/Experience';
 import { AdminEducation } from '../pages/admin/Education';
@@ -38,6 +39,7 @@ export const AppRoutes = () => {
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<Dashboard />} />
           <Route path="projects" element={<AdminProjects />} />
+          <Route path="gallery" element={<AdminGallery />} />
           <Route path="skills" element={<AdminSkills />} />
           <Route path="experience" element={<AdminExperience />} />
           <Route path="education" element={<AdminEducation />} />

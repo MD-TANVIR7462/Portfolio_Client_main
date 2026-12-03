@@ -1,11 +1,11 @@
 import React from 'react';
 import {
   FiFolder,
+  FiImage,
   FiCode,
   FiBriefcase,
   FiBook,
   FiMail,
-  FiEye,
   FiClock,
 } from 'react-icons/fi';
 import { useGetAdminStatsQuery } from '@/redux/api/apiSlice';
@@ -35,9 +35,10 @@ export const Dashboard = () => {
 
   const statCards = [
     { title: 'Total Projects', value: stats.totalProjects, icon: FiFolder, color: 'text-teal-600', link: '/admin/projects' },
-    { title: 'Skills Listed', value: stats.totalSkills, icon: FiCode, color: 'text-emerald-600', link: '/admin/skills' },
-    { title: 'Career Roles', value: stats.totalExperiences, icon: FiBriefcase, color: 'text-teal-500', link: '/admin/experience' },
-    { title: 'Courses & Certs', value: stats.totalCourses || 0, icon: FiBook, color: 'text-cyan-600', link: '/admin/courses' },
+    { title: 'Photo Wall', value: stats.totalGallery || 0, icon: FiImage, color: 'text-emerald-600', link: '/admin/gallery' },
+    { title: 'Skills Listed', value: stats.totalSkills, icon: FiCode, color: 'text-teal-500', link: '/admin/skills' },
+    { title: 'Career Roles', value: stats.totalExperiences, icon: FiBriefcase, color: 'text-cyan-600', link: '/admin/experience' },
+    { title: 'Courses & Certs', value: stats.totalCourses || 0, icon: FiBook, color: 'text-sky-600', link: '/admin/courses' },
     { title: 'Articles / Blogs', value: stats.totalBlogs || 0, icon: FiFolder, color: 'text-indigo-600', link: '/admin/blogs' },
     { title: 'Unread Messages', value: stats.unreadContacts, icon: FiMail, color: 'text-rose-600', link: '/admin/messages' },
   ];

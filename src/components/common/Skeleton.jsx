@@ -199,3 +199,28 @@ export const ExperienceCardSkeleton = ({ count = 2 }) => {
     </div>
   );
 };
+
+/**
+ * High-fidelity masonry Photo Wall skeleton matching Gallery section layout.
+ */
+export const GalleryCardSkeleton = ({ count = 6 }) => {
+  const aspectHeights = ['h-64', 'h-80', 'h-56', 'h-72', 'h-60', 'h-76'];
+  return (
+    <div className="columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4">
+      {Array.from({ length: count }).map((_, index) => (
+        <div
+          key={index}
+          className={`break-inside-avoid relative rounded-2xl overflow-hidden bg-slate-200/80 dark:bg-slate-800/80 animate-pulse ${
+            aspectHeights[index % aspectHeights.length]
+          }`}
+        >
+          <div className="absolute top-3 left-3 h-5 w-24 rounded-full bg-slate-300/80 dark:bg-slate-700/80" />
+          <div className="absolute bottom-3 left-3 right-3 space-y-2">
+            <div className="h-4 w-3/4 rounded-md bg-slate-300/80 dark:bg-slate-700/80" />
+            <div className="h-3 w-1/2 rounded-md bg-slate-300/60 dark:bg-slate-700/60" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};

@@ -3,12 +3,22 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import toast from 'react-hot-toast';
-import { FiPlus, FiExternalLink, FiGithub } from 'react-icons/fi';
+import {
+  FiPlus,
+  FiMove,
+  FiArrowUp,
+  FiArrowDown,
+  FiEye,
+  FiEyeOff,
+  FiStar,
+} from 'react-icons/fi';
 import {
   useGetProjectsQuery,
   useCreateProjectMutation,
   useUpdateProjectMutation,
+  useQuickUpdateProjectMutation,
   useDeleteProjectMutation,
+  useReorderProjectsMutation,
 } from '@/redux/api/apiSlice';
 import DataTable from '@/components/Shared/DataTable/DataTable';
 import { Button } from '@/components/common/Button';
@@ -17,6 +27,7 @@ import { Textarea } from '@/components/common/Textarea';
 import { ImageUpload, GalleryUpload } from '@/components/common/ImageUpload';
 import { Modal } from '@/components/common/Modal';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { OrderArrangementModal } from '@/components/common/OrderArrangementModal';
 import { ErrorState } from '@/components/common/FeedbackStates';
 import { Switch } from '@/components/common/Switch';
 
@@ -37,10 +48,19 @@ const projectFormSchema = z.object({
   techStackString: z.string().min(2, 'Comma separated tech stack (e.g. React, Node.js)'),
   keyFeaturesString: z.string().optional(),
   challenges: z.string().optional(),
+  order: z.coerce.number().int().min(0, 'Order must be 0 or higher').default(1),
   featured: z.boolean().default(false),
   isActive: z.boolean().default(true),
   status: z.enum(['ongoing', 'completed']).default('completed'),
 });
+
+const FILTER_TABS = [
+  { id: 'all', label: 'All Projects' },
+  { id: 'active', label: 'Active' },
+  { id: 'inactive', label: 'Inactive' },
+  { id: 'ongoing', label: 'Ongoing' },
+  { id: 'featured', label: 'Featured' },
+];
 
 export const AdminProjects = () => {
   const [page, setPage] = useState(1);
@@ -48,6 +68,24 @@ export const AdminProjects = () => {
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState('order');
   const [sortOrder, setSortOrder] = useState('asc');
+  const [activeFilter, setActiveFilter] = useState('all');
+
+  const queryParams = {
+    all: 'true',
+    page,
+    limit: pageSize,
+    search,
+    sortBy,
+    sortOrder,
+    isActive:
+      activeFilter === 'active'
+        ? 'true'
+        : activeFilter === 'inactive'
+        ? 'false'
+        : undefined,
+    status: activeFilter === 'ongoing' ? 'ongoing' : undefined,
+    featured: activeFilter === 'featured' ? 'true' : undefined,
+  };
 
   const {
     data: projectsData,
@@ -55,11 +93,20 @@ export const AdminProjects = () => {
     isFetching,
     isError,
     refetch,
-  } = useGetProjectsQuery({ all: 'true', page, limit: pageSize, search, sortBy, sortOrder });
+  } = useGetProjectsQuery(queryParams);
+
+  // Full list sorted by curated order for seamless arrangement modal
+  const [isArrangeOpen, setIsArrangeOpen] = useState(false);
+  const { data: arrangeListData } = useGetProjectsQuery(
+    { all: 'true', limit: 200, sortBy: 'order', sortOrder: 'asc' },
+    { skip: !isArrangeOpen }
+  );
 
   const [createProject, { isLoading: isCreating }] = useCreateProjectMutation();
   const [updateProject, { isLoading: isUpdating }] = useUpdateProjectMutation();
+  const [quickUpdateProject] = useQuickUpdateProjectMutation();
   const [deleteProject, { isLoading: isDeleting }] = useDeleteProjectMutation();
+  const [reorderProjects, { isLoading: isReordering }] = useReorderProjectsMutation();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState(null);
@@ -77,14 +124,20 @@ export const AdminProjects = () => {
     defaultValues: {
       status: 'completed',
       featured: false,
+      isActive: true,
+      order: 1,
     },
   });
 
   const thumbnailValue = watch('thumbnail');
   const galleryImagesValue = watch('galleryImagesString');
 
+  const projects = projectsData?.data?.projects || [];
+  const total = projectsData?.data?.pagination?.total || projects.length;
+
   const openCreateModal = () => {
     setEditingProject(null);
+    const maxOrder = projects.reduce((max, p) => Math.max(max, Number(p.order) || 0), 0);
     reset({
       title: '',
       slug: '',
@@ -102,6 +155,7 @@ export const AdminProjects = () => {
       techStackString: '',
       keyFeaturesString: '',
       challenges: '',
+      order: maxOrder + 1,
       featured: false,
       isActive: true,
       status: 'completed',
@@ -128,6 +182,7 @@ export const AdminProjects = () => {
       techStackString: proj.techStack ? proj.techStack.join(', ') : '',
       keyFeaturesString: Array.isArray(proj.keyFeatures) ? proj.keyFeatures.join('\n') : '',
       challenges: proj.challenges || '',
+      order: proj.order ?? 0,
       featured: proj.featured || false,
       isActive: proj.isActive !== false,
       status: proj.status || 'completed',
@@ -153,6 +208,7 @@ export const AdminProjects = () => {
 
     const payload = {
       ...values,
+      order: Number(values.order) || 0,
       techStack,
       keyFeatures,
       images: allImages,
@@ -173,6 +229,52 @@ export const AdminProjects = () => {
     }
   };
 
+  const handleQuickToggle = async (row, patch, successMsg) => {
+    try {
+      await quickUpdateProject({ id: row._id, ...patch }).unwrap();
+      toast.success(successMsg);
+      refetch();
+    } catch (err) {
+      toast.error(err?.data?.message || 'Quick update failed');
+    }
+  };
+
+  const handleInlineMove = async (rowIndex, direction) => {
+    const targetIndex = rowIndex + direction;
+    if (targetIndex < 0 || targetIndex >= projects.length) return;
+
+    const current = projects[rowIndex];
+    const neighbor = projects[targetIndex];
+    const currentOrder = Number(current.order) || rowIndex + 1;
+    const neighborOrder = Number(neighbor.order) || targetIndex + 1;
+
+    // Ensure distinct order numbers when two adjacent projects previously shared the same order
+    const nextCurrentOrder = currentOrder === neighborOrder ? targetIndex + 1 : neighborOrder;
+    const nextNeighborOrder = currentOrder === neighborOrder ? rowIndex + 1 : currentOrder;
+
+    try {
+      await reorderProjects([
+        { _id: current._id, order: nextCurrentOrder },
+        { _id: neighbor._id, order: nextNeighborOrder },
+      ]).unwrap();
+      toast.success('Project order updated');
+      refetch();
+    } catch (err) {
+      toast.error(err?.data?.message || 'Reorder failed');
+    }
+  };
+
+  const handleSaveArrangement = async (orderedPayload) => {
+    try {
+      await reorderProjects(orderedPayload).unwrap();
+      toast.success('Projects display order saved');
+      setIsArrangeOpen(false);
+      refetch();
+    } catch (err) {
+      toast.error(err?.data?.message || 'Failed to save order');
+    }
+  };
+
   const handleDelete = async () => {
     if (!deleteTargetId) return;
     try {
@@ -185,11 +287,45 @@ export const AdminProjects = () => {
     }
   };
 
-  const projects = projectsData?.data?.projects || [];
-  const total = projectsData?.data?.pagination?.total || projects.length;
-
-  // AG Grid Column Definitions
   const columns = [
+    {
+      field: 'order',
+      headerName: 'ORDER',
+      flex: 0.7,
+      minWidth: 105,
+      cellRenderer: (params) => {
+        const row = params?.data;
+        const rowIndex = projects.findIndex((p) => p._id === row?._id);
+        if (!row) return '-';
+        return (
+          <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <span className="px-2 py-0.5 rounded-lg text-[11px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700">
+              #{row.order ?? 0}
+            </span>
+            <div className="flex flex-col">
+              <button
+                type="button"
+                disabled={rowIndex <= 0}
+                onClick={() => handleInlineMove(rowIndex, -1)}
+                title="Move Earlier"
+                className="p-0.5 text-slate-400 hover:text-teal-600 disabled:opacity-25 cursor-pointer"
+              >
+                <FiArrowUp className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                disabled={rowIndex === -1 || rowIndex >= projects.length - 1}
+                onClick={() => handleInlineMove(rowIndex, 1)}
+                title="Move Later"
+                className="p-0.5 text-slate-400 hover:text-teal-600 disabled:opacity-25 cursor-pointer"
+              >
+                <FiArrowDown className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+        );
+      },
+    },
     {
       field: 'title',
       headerName: 'PROJECT TITLE',
@@ -203,7 +339,9 @@ export const AdminProjects = () => {
             <img
               src={row.thumbnail}
               alt=""
-              className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+              className={`w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0 ${
+                row.isActive === false ? 'opacity-45 grayscale' : ''
+              }`}
             />
             <div className="truncate">
               <span className="font-semibold text-slate-900 dark:text-white truncate block">
@@ -218,8 +356,8 @@ export const AdminProjects = () => {
     {
       field: 'category',
       headerName: 'CATEGORY',
-      flex: 1,
-      minWidth: 120,
+      flex: 0.9,
+      minWidth: 110,
       cellRenderer: (params) => (
         <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
           {params?.value || '-'}
@@ -229,8 +367,8 @@ export const AdminProjects = () => {
     {
       field: 'techStack',
       headerName: 'TECH STACK',
-      flex: 1.5,
-      minWidth: 180,
+      flex: 1.3,
+      minWidth: 160,
       cellRenderer: (params) => {
         const stack = params?.value;
         if (!Array.isArray(stack)) return '-';
@@ -238,82 +376,161 @@ export const AdminProjects = () => {
           <div className="flex items-center gap-1 overflow-hidden">
             {stack.slice(0, 3).map((t, i) => (
               <span
-              key={i}
-              className="px-1.5 py-0.5 rounded text-[10px] bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 font-medium"
-            >
-              {t}
-            </span>
-          ))}
-          {stack.length > 3 && (
-            <span className="text-[10px] text-slate-400">+{stack.length - 3}</span>
-          )}
-        </div>
-      );
+                key={i}
+                className="px-1.5 py-0.5 rounded text-[10px] bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 font-medium"
+              >
+                {t}
+              </span>
+            ))}
+            {stack.length > 3 && (
+              <span className="text-[10px] text-slate-400">+{stack.length - 3}</span>
+            )}
+          </div>
+        );
+      },
     },
-  },
-  {
-    field: 'featured',
-    headerName: 'FEATURED',
-    flex: 0.8,
-    minWidth: 110,
-    cellRenderer: (params) =>
-      params?.value ? (
-        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400">
-          Featured
-        </span>
-      ) : (
-        <span className="text-slate-400 text-xs">—</span>
-      ),
-  },
-  {
-    field: 'isActive',
-    headerName: 'VISIBILITY',
-    flex: 0.8,
-    minWidth: 100,
-    cellRenderer: (params) =>
-      params?.value !== false ? (
-        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
-          Active
-        </span>
-      ) : (
-        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400">
-          Inactive
-        </span>
-      ),
-  },
-  {
-    field: 'status',
-    headerName: 'STATUS',
-    flex: 0.8,
-    minWidth: 110,
-    cellRenderer: (params) => (
-      <span
-        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-          params?.value === 'completed'
-            ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
-            : 'bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400'
-        }`}
-      >
-        {params?.value || 'completed'}
-      </span>
-    ),
-  },
-];
+    {
+      field: 'featured',
+      headerName: 'FEATURED',
+      flex: 0.8,
+      minWidth: 105,
+      cellRenderer: (params) => {
+        const row = params?.data;
+        if (!row) return '-';
+        const isFeatured = Boolean(row.featured);
+        return (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleQuickToggle(
+                row,
+                { featured: !isFeatured },
+                !isFeatured ? 'Marked as Featured' : 'Removed from Featured'
+              );
+            }}
+            title="Click to toggle Featured"
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-colors cursor-pointer ${
+              isFeatured
+                ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-300/60 dark:border-amber-700/60'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+            }`}
+          >
+            <FiStar className={`w-3 h-3 ${isFeatured ? 'fill-amber-500' : ''}`} />
+            {isFeatured ? 'Featured' : 'Standard'}
+          </button>
+        );
+      },
+    },
+    {
+      field: 'isActive',
+      headerName: 'VISIBILITY',
+      flex: 0.85,
+      minWidth: 110,
+      cellRenderer: (params) => {
+        const row = params?.data;
+        if (!row) return '-';
+        const active = row.isActive !== false;
+        return (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleQuickToggle(
+                row,
+                { isActive: !active },
+                !active ? 'Project is now Active on portfolio' : 'Project hidden (Inactive)'
+              );
+            }}
+            title="Click to toggle Active / Inactive"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-all cursor-pointer ${
+              active
+                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-300/60 dark:border-emerald-700/60'
+                : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border border-rose-300/60 dark:border-rose-700/60'
+            }`}
+          >
+            {active ? <FiEye className="w-3 h-3" /> : <FiEyeOff className="w-3 h-3" />}
+            {active ? 'Active' : 'Inactive'}
+          </button>
+        );
+      },
+    },
+    {
+      field: 'status',
+      headerName: 'STATUS',
+      flex: 0.85,
+      minWidth: 115,
+      cellRenderer: (params) => {
+        const row = params?.data;
+        if (!row) return '-';
+        const isOngoing = row.status === 'ongoing';
+        return (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              const nextStatus = isOngoing ? 'completed' : 'ongoing';
+              handleQuickToggle(row, { status: nextStatus }, `Status changed to ${nextStatus}`);
+            }}
+            title="Click to toggle Completed / Ongoing"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold capitalize cursor-pointer transition-colors ${
+              isOngoing
+                ? 'bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-300/60 dark:border-teal-700/60'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {isOngoing && <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-pulse" />}
+            {row.status || 'completed'}
+          </button>
+        );
+      },
+    },
+  ];
 
-return (
-  <div className="space-y-4">
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-          Project Showcase
-        </h2>
-        <p className="text-xs text-slate-500">
-          Manage your portfolio projects with live search, sorting, and pagination.
-        </p>
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+            Project Showcase
+          </h2>
+          <p className="text-xs text-slate-500">
+            Arrange display order (#1 shows first), toggle Active/Inactive visibility, and manage ongoing builds.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button variant="secondary" icon={FiMove} onClick={() => setIsArrangeOpen(true)}>
+            Arrange Order
+          </Button>
+          <Button onClick={openCreateModal} icon={FiPlus}>
+            Add Project
+          </Button>
+        </div>
       </div>
-        <Button onClick={openCreateModal} icon={FiPlus}>
-          Add Project
-        </Button>
+
+      {/* Quick Filter Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        {FILTER_TABS.map((tab) => {
+          const isSelected = activeFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setActiveFilter(tab.id);
+                setPage(1);
+              }}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
+                isSelected
+                  ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-teal-500/40'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {isError ? (
@@ -329,7 +546,7 @@ return (
           searchPlaceholder="Search projects by title, category, tech..."
           searchKeys={['title', 'category', 'techStack', 'description']}
           serverPagination={true}
-          maxHeight="520px"
+          maxHeight="540px"
           onEdit={openEditModal}
           onDelete={(id) => setDeleteTargetId(id)}
           total={total}
@@ -353,6 +570,39 @@ return (
         />
       )}
 
+      {/* Arrange Order Modal */}
+      <OrderArrangementModal
+        isOpen={isArrangeOpen}
+        onClose={() => setIsArrangeOpen(false)}
+        title="Arrange Projects Display Order"
+        subtitle="Drag projects or use arrows to decide which project shows first (#1) and which shows last across Home Featured, Ongoing Builds, and All Projects."
+        items={arrangeListData?.data?.projects || projects}
+        onSave={handleSaveArrangement}
+        isSaving={isReordering}
+        getTitle={(p) => p.title}
+        getMeta={(p) => p.category}
+        getImage={(p) => p.thumbnail}
+        renderBadges={(p) => (
+          <>
+            {p.isActive === false && (
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
+                Inactive
+              </span>
+            )}
+            {p.featured && (
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400">
+                Featured
+              </span>
+            )}
+            {p.status === 'ongoing' && (
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+                Ongoing
+              </span>
+            )}
+          </>
+        )}
+      />
+
       {/* Project Form Modal */}
       <Modal
         isOpen={isModalOpen}
@@ -361,18 +611,39 @@ return (
         maxWidth="max-w-2xl"
       >
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-1">
+              <Input
+                label="Display Order (#1 First)"
+                type="number"
+                min="0"
+                placeholder="1"
+                error={errors.order?.message}
+                {...register('order')}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Input
+                label="Project Title"
+                placeholder="e.g. CloudOps Dashboard"
+                error={errors.title?.message}
+                {...register('title')}
+              />
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              label="Project Title"
-              placeholder="e.g. CloudOps Dashboard"
-              error={errors.title?.message}
-              {...register('title')}
-            />
             <Input
               label="Category"
               placeholder="Full Stack / Frontend / Backend"
               error={errors.category?.message}
               {...register('category')}
+            />
+            <Input
+              label="Technologies (comma separated)"
+              placeholder="React, RTK Query, Node.js"
+              error={errors.techStackString?.message}
+              {...register('techStackString')}
             />
           </div>
 
@@ -384,13 +655,6 @@ return (
             previewClassName="w-28 h-20 rounded-xl"
             helperText="Upload thumbnail directly to Cloudinary or paste a direct URL."
             error={errors.thumbnail?.message}
-          />
-
-          <Input
-            label="Technologies (comma separated)"
-            placeholder="React, RTK Query, Node.js"
-            error={errors.techStackString?.message}
-            {...register('techStackString')}
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

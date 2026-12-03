@@ -28,6 +28,7 @@ const DEFAULT_PROJECT_CATEGORIES = ['Full Stack', 'Frontend', 'Backend'];
 export const AllProjects = () => {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [featuredOnly, setFeaturedOnly] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearch] = useDebounce(searchTerm, 300);
   const [sortOption, setSortOption] = useState('order_asc');
@@ -40,18 +41,20 @@ export const AllProjects = () => {
 
   // Discover all active categories and summary metrics
   const { data: catalogMetaData, isLoading: isCatalogLoading } = useGetProjectsQuery({ limit: 100 });
-  const { availableCategories, totalCatalogCount, featuredCatalogCount, uniqueTechCount } =
+  const { availableCategories, totalCatalogCount, featuredCatalogCount, ongoingCatalogCount, uniqueTechCount } =
     useMemo(() => {
       const list = catalogMetaData?.data?.projects || [];
       const discoveredCats = list.map((p) => p.category).filter(Boolean);
       const combined = Array.from(new Set([...DEFAULT_PROJECT_CATEGORIES, ...discoveredCats]));
       const visible = combined.filter((cat) => projectsTabsVisibility[cat] !== false);
       const featuredCount = list.filter((p) => p.featured).length;
+      const ongoingCount = list.filter((p) => p.status === 'ongoing').length;
       const techSet = new Set(list.flatMap((p) => p.techStack || []));
       return {
         availableCategories: ['All', ...visible],
         totalCatalogCount: catalogMetaData?.data?.pagination?.total || list.length,
         featuredCatalogCount: featuredCount,
+        ongoingCatalogCount: ongoingCount,
         uniqueTechCount: techSet.size,
       };
     }, [catalogMetaData, projectsTabsVisibility]);
@@ -67,6 +70,7 @@ export const AllProjects = () => {
   } = useGetProjectsQuery({
     category: selectedCategory === 'All' ? undefined : selectedCategory,
     featured: featuredOnly ? 'true' : undefined,
+    status: statusFilter === 'all' ? undefined : statusFilter,
     search: debouncedSearch.trim() || undefined,
     sortBy,
     sortOrder,
@@ -81,7 +85,7 @@ export const AllProjects = () => {
   );
 
   const hasActiveFilters =
-    selectedCategory !== 'All' || featuredOnly || searchTerm.trim().length > 0;
+    selectedCategory !== 'All' || featuredOnly || statusFilter !== 'all' || searchTerm.trim().length > 0;
 
   const handleCategoryChange = (cat) => {
     setSelectedCategory(cat);
@@ -91,6 +95,7 @@ export const AllProjects = () => {
   const resetAllFilters = () => {
     setSelectedCategory('All');
     setFeaturedOnly(false);
+    setStatusFilter('all');
     setSearchTerm('');
     setSortOption('order_asc');
     setPage(1);
@@ -136,7 +141,7 @@ export const AllProjects = () => {
               </div>
 
               {/* Quick Metrics Strip */}
-              <div className="grid grid-cols-3 gap-3 sm:gap-4 shrink-0">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 shrink-0">
                 <div className="px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200/80 dark:border-slate-800/80">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block mb-1">
                     Total Builds
@@ -165,8 +170,22 @@ export const AllProjects = () => {
                 </div>
 
                 <div className="px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200/80 dark:border-slate-800/80">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 flex items-center gap-1.5 mb-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Ongoing
+                  </span>
+                  {isCatalogLoading ? (
+                    <Skeleton className="h-6 w-10 rounded-md" />
+                  ) : (
+                    <span className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                      {ongoingCatalogCount}
+                    </span>
+                  )}
+                </div>
+
+                <div className="px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200/80 dark:border-slate-800/80">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 flex items-center gap-1 mb-1">
-                    <FiCode className="w-3 h-3 text-emerald-500" />
+                    <FiCode className="w-3 h-3 text-cyan-500" />
                     Technologies
                   </span>
                   {isCatalogLoading ? (
@@ -225,6 +244,22 @@ export const AllProjects = () => {
               >
                 <FiStar className={`w-3.5 h-3.5 ${featuredOnly ? 'fill-amber-500 text-amber-500' : ''}`} />
                 Featured Only
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter((prev) => (prev === 'ongoing' ? 'all' : 'ongoing'));
+                  setPage(1);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                  statusFilter === 'ongoing'
+                    ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-600 dark:text-emerald-400 shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                Ongoing
               </button>
 
               <select

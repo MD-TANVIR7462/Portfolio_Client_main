@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { FiLayers, FiArrowRight } from 'react-icons/fi';
+import { FiLayers, FiArrowRight, FiActivity } from 'react-icons/fi';
 import { useGetProjectsQuery, useGetSettingsQuery } from '@/redux/api/apiSlice';
 import { ProjectCardSkeleton } from '../common/Skeleton';
 import { ErrorState, EmptyState } from '../common/FeedbackStates';
@@ -15,12 +15,37 @@ export const Projects = () => {
   const { data: settingsData } = useGetSettingsQuery();
   const projectsTabsVisibility = settingsData?.data?.projectsTabsVisibility || {};
 
-  // Query all active featured projects for categories & total count
-  const { data: allFeaturedData } = useGetProjectsQuery({ featured: 'true', limit: 100 });
+  // Query all active featured & ongoing projects in curated display order
+  const { data: allFeaturedData } = useGetProjectsQuery({
+    featured: 'true',
+    sortBy: 'order',
+    sortOrder: 'asc',
+    limit: 100,
+  });
+  const {
+    data: allOngoingData,
+    isLoading: isOngoingLoading,
+  } = useGetProjectsQuery({
+    status: 'ongoing',
+    sortBy: 'order',
+    sortOrder: 'asc',
+    limit: 50,
+  });
   const { data: totalProjectsData } = useGetProjectsQuery({ limit: 1 });
   const totalAllProjects = totalProjectsData?.data?.pagination?.total || 0;
 
-  // Compute available categories from featured projects + visible dashboard tabs
+  const ongoingProjects = useMemo(() => {
+    const list = allOngoingData?.data?.projects || [];
+    return list.filter((p) => !p.category || projectsTabsVisibility[p.category] !== false);
+  }, [allOngoingData, projectsTabsVisibility]);
+
+  // Ongoing projects that are not already included in the Featured showcase above
+  const nonFeaturedOngoing = useMemo(
+    () => ongoingProjects.filter((p) => !p.featured),
+    [ongoingProjects]
+  );
+
+  // Compute available categories from featured projects + visible dashboard tabs + Ongoing tab
   const availableCategories = useMemo(() => {
     const list = allFeaturedData?.data?.projects || [];
     const discoveredCats = list.map((p) => p.category).filter(Boolean);
@@ -30,20 +55,34 @@ export const Projects = () => {
         projectsTabsVisibility[cat] !== false &&
         (list.length === 0 || list.some((p) => p.category?.toLowerCase() === cat.toLowerCase()))
     );
-    return ['All', ...visible];
-  }, [allFeaturedData, projectsTabsVisibility]);
+    const tabs = ['All', ...visible];
+    if (ongoingProjects.length > 0) {
+      tabs.push('Ongoing');
+    }
+    return tabs;
+  }, [allFeaturedData, projectsTabsVisibility, ongoingProjects]);
 
-  const { data: projectsData, isLoading, isFetching, isError, refetch } = useGetProjectsQuery({
-    featured: 'true',
-    category: selectedCategory === 'All' ? undefined : selectedCategory,
-    limit: 12,
-  });
+  const isOngoingTab = selectedCategory === 'Ongoing';
+
+  const { data: projectsData, isLoading, isFetching, isError, refetch } = useGetProjectsQuery(
+    {
+      featured: 'true',
+      category:
+        selectedCategory === 'All' || isOngoingTab ? undefined : selectedCategory,
+      sortBy: 'order',
+      sortOrder: 'asc',
+      limit: 12,
+    },
+    { skip: isOngoingTab }
+  );
 
   const rawProjects = projectsData?.data?.projects || [];
-  // Filter projects so disabled categories are omitted from display
-  const projects = rawProjects.filter(
+  const featuredProjects = rawProjects.filter(
     (p) => p.featured === true && (!p.category || projectsTabsVisibility[p.category] !== false)
   );
+
+  const displayedProjects = isOngoingTab ? ongoingProjects : featuredProjects;
+  const showSkeletons = isOngoingTab ? isOngoingLoading : isLoading || isFetching;
 
   return (
     <section id="projects" className="py-32 relative overflow-hidden">
@@ -67,11 +106,12 @@ export const Projects = () => {
           </p>
         </div>
 
-        {/* Dynamic Category Pills - Exact Match to Skills Section */}
+        {/* Dynamic Category & Ongoing Pills */}
         {availableCategories.length > 1 && (
           <div className="flex flex-wrap items-center justify-center p-1.5 rounded-2xl bg-slate-200/60 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-inner max-w-fit mx-auto mb-16 gap-1">
             {availableCategories.map((cat) => {
               const isActive = selectedCategory === cat;
+              const isOngoingPill = cat === 'Ongoing';
               return (
                 <button
                   key={cat}
@@ -91,7 +131,17 @@ export const Projects = () => {
                     />
                   )}
                   <span className="relative z-10 flex items-center gap-1.5">
+                    {isOngoingPill && (
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                          isActive ? 'bg-white' : 'bg-emerald-500'
+                        }`}
+                      />
+                    )}
                     <span>{cat}</span>
+                    {isOngoingPill && (
+                      <span className="opacity-80 text-[10px]">({ongoingProjects.length})</span>
+                    )}
                   </span>
                 </button>
               );
@@ -99,23 +149,57 @@ export const Projects = () => {
           </div>
         )}
 
-        {/* Featured Projects Grid */}
-        {isLoading || isFetching ? (
+        {/* Featured Projects (or Ongoing Filter) Grid */}
+        {showSkeletons ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             <ProjectCardSkeleton count={3} />
           </div>
         ) : isError ? (
           <ErrorState onRetry={refetch} message="Failed to load featured projects." />
-        ) : projects.length === 0 ? (
+        ) : displayedProjects.length === 0 && (selectedCategory !== 'All' || nonFeaturedOngoing.length === 0) ? (
           <EmptyState
             title="No featured projects yet"
             description="Mark projects as Featured in the dashboard or explore the full project archive below."
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {projects.map((project, index) => (
-              <ProjectCard key={project._id} project={project} index={index} />
-            ))}
+          <div className="space-y-16">
+            {displayedProjects.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                {displayedProjects.map((project, index) => (
+                  <ProjectCard key={project._id} project={project} index={index} />
+                ))}
+              </div>
+            )}
+
+            {/* Dedicated Ongoing Builds Spotlight when viewing "All" */}
+            {selectedCategory === 'All' && nonFeaturedOngoing.length > 0 && (
+              <div className="pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-7 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex items-center justify-center w-9 h-9 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400">
+                      <FiActivity className="w-4 h-4 animate-pulse" />
+                    </span>
+                    <div>
+                      <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+                        Currently Building — Ongoing Projects
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                          {nonFeaturedOngoing.length} Active
+                        </span>
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Live client work and engineering systems currently in active development.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                  {nonFeaturedOngoing.map((project, index) => (
+                    <ProjectCard key={project._id} project={project} index={index} />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

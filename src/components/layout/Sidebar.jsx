@@ -4,6 +4,7 @@ import { useDispatch } from 'react-redux';
 import {
   FiGrid,
   FiFolder,
+  FiImage,
   FiCode,
   FiBriefcase,
   FiBook,
@@ -26,6 +27,7 @@ import toast from 'react-hot-toast';
 const NAV_ITEMS = [
   { name: 'Dashboard', path: '/admin', icon: FiGrid },
   { name: 'Projects', path: '/admin/projects', icon: FiFolder },
+  { name: 'Photo Wall', path: '/admin/gallery', icon: FiImage },
   { name: 'Skills', path: '/admin/skills', icon: FiCode },
   { name: 'Experience', path: '/admin/experience', icon: FiBriefcase },
   { name: 'Education', path: '/admin/education', icon: FiBook },

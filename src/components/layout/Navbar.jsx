@@ -10,6 +10,7 @@ const ALL_NAV_LINKS = [
   { name: 'About', target: 'about', key: 'about' },
   { name: 'Skills', target: 'skills', key: 'skills' },
   { name: 'Projects', target: 'projects', key: 'projects' },
+  { name: 'Photo Wall', target: 'gallery', key: 'gallery' },
   { name: 'Courses', target: 'courses', key: 'courses' },
   { name: 'Experience', target: 'experience', key: 'experience' },
   { name: 'Education', target: 'education', key: 'education' },
@@ -32,8 +33,21 @@ export const Navbar = () => {
       const idxA = sectionsOrder.indexOf(a.key);
       const idxB = sectionsOrder.indexOf(b.key);
       if (idxA === -1 && idxB === -1) return 0;
-      if (idxA === -1) return 1;
-      if (idxB === -1) return -1;
+      if (idxA === -1) {
+        // Place gallery right after projects when Settings hasn't saved it yet
+        if (a.key === 'gallery') {
+          const pIdx = sectionsOrder.indexOf('projects');
+          return (pIdx >= 0 ? pIdx + 0.5 : 999) - idxB;
+        }
+        return 1;
+      }
+      if (idxB === -1) {
+        if (b.key === 'gallery') {
+          const pIdx = sectionsOrder.indexOf('projects');
+          return idxA - (pIdx >= 0 ? pIdx + 0.5 : 999);
+        }
+        return -1;
+      }
       return idxA - idxB;
     });
 

@@ -7,6 +7,7 @@ import { Hero } from '../components/sections/Hero';
 import { About } from '../components/sections/About';
 import { Skills } from '../components/sections/Skills';
 import { Projects } from '../components/sections/Projects';
+import { Gallery } from '../components/sections/Gallery';
 import { Courses } from '../components/sections/Courses';
 import { Experience } from '../components/sections/Experience';
 import { Education } from '../components/sections/Education';
@@ -58,6 +59,7 @@ export const Home = () => {
             'about',
             'skills',
             'projects',
+            'gallery',
             'courses',
             'experience',
             'education',
@@ -66,13 +68,19 @@ export const Home = () => {
             'contact',
           ];
 
-          const order =
-            settings?.sectionsOrder?.length > 0 ? settings.sectionsOrder : defaultOrder;
+          const rawOrder =
+            settings?.sectionsOrder?.length > 0 ? [...settings.sectionsOrder] : [...defaultOrder];
+
+          if (!rawOrder.includes('gallery')) {
+            const projIdx = rawOrder.indexOf('projects');
+            rawOrder.splice(projIdx >= 0 ? projIdx + 1 : rawOrder.length, 0, 'gallery');
+          }
 
           const sectionComponents = {
             about: <About key="about" />,
             skills: <Skills key="skills" />,
             projects: <Projects key="projects" />,
+            gallery: <Gallery key="gallery" />,
             courses: <Courses key="courses" />,
             experience: <Experience key="experience" />,
             education: <Education key="education" />,
@@ -81,7 +89,7 @@ export const Home = () => {
             contact: <Contact key="contact" />,
           };
 
-          return order.map((sectionKey) => {
+          return rawOrder.map((sectionKey) => {
             if (settings?.sectionsVisibility?.[sectionKey] === false) {
               return null;
             }

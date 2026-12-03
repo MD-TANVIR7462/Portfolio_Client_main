@@ -45,6 +45,7 @@ export const apiSlice = createApi({
     'About',
     'Skill',
     'Project',
+    'Gallery',
     'Experience',
     'Education',
     'Testimonial',
@@ -246,6 +247,17 @@ export const apiSlice = createApi({
         { type: 'Project', id: 'LIST' },
       ],
     }),
+    quickUpdateProject: builder.mutation({
+      query: ({ id, ...data }) => ({
+        url: `/projects/${id}/quick`,
+        method: 'PATCH',
+        body: data,
+      }),
+      invalidatesTags: (result, error, { id }) => [
+        { type: 'Project', id },
+        { type: 'Project', id: 'LIST' },
+      ],
+    }),
     deleteProject: builder.mutation({
       query: (id) => ({
         url: `/projects/${id}`,
@@ -260,6 +272,66 @@ export const apiSlice = createApi({
         body: { items },
       }),
       invalidatesTags: [{ type: 'Project', id: 'LIST' }],
+    }),
+
+    // GALLERY
+    getGalleryItems: builder.query({
+      query: (params) => ({
+        url: '/gallery',
+        params,
+      }),
+      providesTags: (result) =>
+        result?.data?.items
+          ? [
+              ...result.data.items.map(({ _id }) => ({ type: 'Gallery', id: _id })),
+              { type: 'Gallery', id: 'LIST' },
+            ]
+          : [{ type: 'Gallery', id: 'LIST' }],
+    }),
+    createGalleryItem: builder.mutation({
+      query: (data) => ({
+        url: '/gallery',
+        method: 'POST',
+        body: data,
+      }),
+      invalidatesTags: [{ type: 'Gallery', id: 'LIST' }, 'Stats'],
+    }),
+    updateGalleryItem: builder.mutation({
+      query: ({ id, ...data }) => ({
+        url: `/gallery/${id}`,
+        method: 'PUT',
+        body: data,
+      }),
+      invalidatesTags: (result, error, { id }) => [
+        { type: 'Gallery', id },
+        { type: 'Gallery', id: 'LIST' },
+      ],
+    }),
+    quickUpdateGalleryItem: builder.mutation({
+      query: ({ id, ...data }) => ({
+        url: `/gallery/${id}/quick`,
+        method: 'PATCH',
+        body: data,
+      }),
+      invalidatesTags: (result, error, { id }) => [
+        { type: 'Gallery', id },
+        { type: 'Gallery', id: 'LIST' },
+      ],
+    }),
+    deleteGalleryItem: builder.mutation({
+      query: (id) => ({
+        url: `/gallery/${id}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: [{ type: 'Gallery', id: 'LIST' }, 'Stats'],
+    }),
+    reorderGalleryItems: builder.mutation({
+      query: (items) => ({
+        url: '/gallery/reorder',
+        method: 'PATCH',
+        body: { items },
+      }),
+      invalidatesTags: [{ type: 'Gallery', id: 'LIST' }],
     }),
 
     // EXPERIENCE
@@ -563,7 +635,7 @@ export const apiSlice = createApi({
         url: '/settings/seed',
         method: 'POST',
       }),
-      invalidatesTags: ['Settings', 'About', 'Skill', 'Project', 'Experience', 'Education', 'Testimonial', 'Blog', 'Course', 'Stats'],
+      invalidatesTags: ['Settings', 'About', 'Skill', 'Project', 'Gallery', 'Experience', 'Education', 'Testimonial', 'Blog', 'Course', 'Stats'],
     }),
 
     // ADMIN STATS
@@ -612,8 +684,15 @@ export const {
   useGetRelatedProjectsQuery,
   useCreateProjectMutation,
   useUpdateProjectMutation,
+  useQuickUpdateProjectMutation,
   useDeleteProjectMutation,
   useReorderProjectsMutation,
+  useGetGalleryItemsQuery,
+  useCreateGalleryItemMutation,
+  useUpdateGalleryItemMutation,
+  useQuickUpdateGalleryItemMutation,
+  useDeleteGalleryItemMutation,
+  useReorderGalleryItemsMutation,
   useGetExperiencesQuery,
   useCreateExperienceMutation,
   useUpdateExperienceMutation,
