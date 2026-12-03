@@ -10,13 +10,11 @@ export const formatRichContent = (content) => {
 
   let str = String(content).trim();
 
-  // If already full HTML with tags (like <p>, <div>, <h1>, <ul>), return with standard wrapping
-  const hasHtmlTags = /<\/?[a-z][\s\S]*>/i.test(str);
+  // Detect genuine HTML block/inline structure created by the Rich Text Editor or pasted HTML
+  const hasHtmlStructure = /<\/?(p|div|h[1-6]|ul|ol|li|table|thead|tbody|tr|td|th|blockquote|pre|code|span|strong|em|b|i|u|s|br|hr|img|a|mark|figure)\b[^>]*>/i.test(str);
 
-  // If content contains markdown headings or formatting, or doesn't have standard HTML tags, convert markdown to HTML
-  const hasMarkdown = /(^|\n)#{1,6}\s+|(\*\*|__)(.*?)\2|`([^`]+)`|(\n\s*[-*+]\s+)|```([\s\S]*?)```/.test(str);
-
-  if (hasMarkdown || !hasHtmlTags) {
+  // Only convert Markdown when the content is plain text / Markdown without rich HTML structure
+  if (!hasHtmlStructure) {
     // 1. Fenced Code blocks ```lang ... ```
     str = str.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
       const cleanCode = code

@@ -24,15 +24,25 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
   List,
   ListOrdered,
   Quote,
   Minus,
   Table,
   Link,
+  Unlink,
   AlignLeft,
   AlignCenter,
   AlignRight,
+  AlignJustify,
+  IndentIncrease,
+  IndentDecrease,
+  Subscript,
+  Superscript,
+  Palette,
+  Highlighter,
+  RemoveFormatting,
   RotateCcw,
   RotateCw,
   Image as ImageIcon,
@@ -41,6 +51,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { useCloudinaryUpload } from '@/hooks/useCloudinaryUpload';
+import { ImageUpload } from '@/components/common/ImageUpload';
 
 /* ============================================================================
  * CONSTANTS
@@ -62,6 +73,88 @@ const STATUS = Object.freeze({
   SAVED: 'saved',
   ERROR: 'error',
 });
+
+/* ============================================================================
+ * PASTE & HTML SANITIZATION HELPERS
+ * Preserves exact pasted visual formatting (colors, fonts, sizes, alignment,
+ * tables, lists, spacing, indentation, code) while removing unsafe/junk tags.
+ * ========================================================================== */
+
+function plainTextToPreservedHtml(text) {
+  const escaped = String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  return escaped
+    .split(/\r?\n/)
+    .map((line) => {
+      // Preserve tabs and consecutive spaces exactly as copied
+      let formatted = line.replace(/\t/g, '&nbsp;&nbsp;&nbsp;&nbsp;');
+      formatted = formatted.replace(/^ +/g, (spaces) => '&nbsp;'.repeat(spaces.length));
+      formatted = formatted.replace(/ {2,}/g, (spaces) => ` ${'&nbsp;'.repeat(spaces.length - 1)}`);
+      return formatted || '<br>';
+    })
+    .join('<br>')
+    .replace(/(<br>){2,}/g, '<br><br>');
+}
+
+function sanitizePastedHtml(rawHtml) {
+  if (!rawHtml) return '';
+
+  // Strip MS Word / browser fragment markers
+  let html = String(rawHtml)
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<\/?o:p[^>]*>/gi, '')
+    .replace(/<\/?(w|m|v):[^>]*>/gi, '');
+
+  if (typeof DOMParser === 'undefined') return html;
+
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+
+  // Remove dangerous or non-content tags
+  doc.querySelectorAll('script, style, meta, link, title, iframe, object, embed, noscript, xml').forEach((el) => {
+    el.remove();
+  });
+
+  // Clean inline attributes while keeping visual presentation intact
+  doc.body.querySelectorAll('*').forEach((el) => {
+    // Strip inline event handlers (onclick, onerror, etc.)
+    Array.from(el.attributes).forEach((attr) => {
+      if (attr.name.toLowerCase().startsWith('on')) {
+        el.removeAttribute(attr.name);
+      }
+      if ((attr.name === 'href' || attr.name === 'src') && /^\s*javascript:/i.test(attr.value)) {
+        el.removeAttribute(attr.name);
+      }
+    });
+
+    // Clean only MS Word `mso-*` and fixed/absolute positioning that can break layout
+    const inlineStyle = el.getAttribute('style');
+    if (inlineStyle) {
+      const cleanedDecls = inlineStyle
+        .split(';')
+        .map((d) => d.trim())
+        .filter((d) => {
+          if (!d) return false;
+          const prop = d.split(':')[0]?.trim().toLowerCase();
+          if (!prop) return false;
+          if (prop.startsWith('mso-') || prop === 'position' || prop === 'z-index') {
+            return false;
+          }
+          return true;
+        });
+
+      if (cleanedDecls.length > 0) {
+        el.setAttribute('style', cleanedDecls.join('; '));
+      } else {
+        el.removeAttribute('style');
+      }
+    }
+  });
+
+  return doc.body.innerHTML;
+}
 
 /* ============================================================================
  * HOOKS
@@ -381,6 +474,8 @@ const EditorStyles = memo(function EditorStyles({ minHeight }) {
       .rte-prose-editor {
         min-height: ${minHeight};
         outline: none;
+        tab-size: 4;
+        word-break: break-word;
       }
       .rte-prose-editor:empty:before {
         content: attr(data-placeholder);
@@ -392,21 +487,23 @@ const EditorStyles = memo(function EditorStyles({ minHeight }) {
         color: #64748b;
       }
       .ck-content h1, .rte-prose-editor h1 {
-        font-size: 1.85rem;
+        font-size: 1.95rem;
         font-weight: 800;
         margin-top: 1.25rem;
-        margin-bottom: 0.75rem;
+        margin-bottom: 0.7rem;
         color: inherit;
         letter-spacing: -0.025em;
+        line-height: 1.25;
       }
       .ck-content h2, .rte-prose-editor h2 {
         font-size: 1.5rem;
         font-weight: 700;
         margin-top: 1.15rem;
-        margin-bottom: 0.5rem;
+        margin-bottom: 0.55rem;
         border-bottom: 1px solid #e2e8f0;
         padding-bottom: 0.35rem;
         color: inherit;
+        line-height: 1.3;
       }
       .dark .ck-content h2, .dark .rte-prose-editor h2 {
         border-bottom-color: #27272a;
@@ -417,11 +514,46 @@ const EditorStyles = memo(function EditorStyles({ minHeight }) {
         margin-top: 1rem;
         margin-bottom: 0.45rem;
         color: inherit;
+        line-height: 1.35;
+      }
+      .ck-content h4, .rte-prose-editor h4 {
+        font-size: 1.08rem;
+        font-weight: 600;
+        margin-top: 0.9rem;
+        margin-bottom: 0.4rem;
+        color: inherit;
       }
       .ck-content p, .rte-prose-editor p {
         margin: 0.5rem 0;
         line-height: 1.75;
       }
+      .ck-content strong, .ck-content b, .rte-prose-editor strong, .rte-prose-editor b {
+        font-weight: 700;
+      }
+      .ck-content em, .ck-content i, .rte-prose-editor em, .rte-prose-editor i {
+        font-style: italic;
+      }
+      .ck-content u, .rte-prose-editor u {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .ck-content s, .ck-content del, .rte-prose-editor s, .rte-prose-editor del {
+        text-decoration: line-through;
+      }
+      .ck-content mark, .rte-prose-editor mark {
+        background-color: #fef08a;
+        color: #0f172a;
+        padding: 0.1em 0.3em;
+        border-radius: 4px;
+      }
+      .ck-content sub, .ck-content sup, .rte-prose-editor sub, .rte-prose-editor sup {
+        font-size: 0.75em;
+        line-height: 0;
+        position: relative;
+        vertical-align: baseline;
+      }
+      .ck-content sup, .rte-prose-editor sup { top: -0.5em; }
+      .ck-content sub, .rte-prose-editor sub { bottom: -0.25em; }
       .ck-content blockquote, .rte-prose-editor blockquote {
         border-left: 4px solid #0d9488;
         background: #f0fdfa;
@@ -443,8 +575,31 @@ const EditorStyles = memo(function EditorStyles({ minHeight }) {
         border-radius: 10px;
         margin: 1rem 0;
         overflow-x: auto;
-        font-family: monospace;
+        white-space: pre-wrap;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 13px;
+        line-height: 1.65;
+      }
+      .ck-content code, .rte-prose-editor code {
+        background: #f1f5f9;
+        color: #be185d;
+        padding: 2px 6px;
+        border-radius: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.88em;
+        border: 1px solid #e2e8f0;
+      }
+      .dark .ck-content code, .dark .rte-prose-editor code {
+        background: #18181b;
+        color: #f472b6;
+        border-color: #27272a;
+      }
+      .ck-content pre code, .rte-prose-editor pre code {
+        background: transparent;
+        color: inherit;
+        padding: 0;
+        border: none;
+        font-size: inherit;
       }
       .ck-content table, .rte-prose-editor table {
         width: 100%;
@@ -475,6 +630,32 @@ const EditorStyles = memo(function EditorStyles({ minHeight }) {
         list-style-type: decimal;
         padding-left: 1.5rem;
         margin: 0.75rem 0;
+      }
+      .ck-content li, .rte-prose-editor li {
+        margin: 0.25rem 0;
+      }
+      .ck-content hr, .rte-prose-editor hr {
+        border: none;
+        border-top: 1px solid #cbd5e1;
+        margin: 1.5rem 0;
+      }
+      .dark .ck-content hr, .dark .rte-prose-editor hr {
+        border-top-color: #3f3f46;
+      }
+      .ck-content img, .rte-prose-editor img {
+        max-width: 100%;
+        height: auto;
+        border-radius: 12px;
+        margin: 0.75rem 0;
+      }
+      .ck-content figure, .rte-prose-editor figure {
+        margin: 1rem 0;
+      }
+      .ck-content figcaption, .rte-prose-editor figcaption {
+        font-size: 0.8rem;
+        color: #64748b;
+        font-style: italic;
+        margin-top: 0.35rem;
       }
       .ck-content a, .rte-prose-editor a {
         color: #0d9488;
@@ -535,17 +716,25 @@ export const SharedRichTextEditor = ({
   const [isActive, setIsActive] = useState(initialActive);
   const [activeTab, setActiveTab] = useState(resolvedDefaultTab);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [pastePlainText, setPastePlainText] = useState(false);
+  const [textColor, setTextColor] = useState('#0f172a');
+  const [highlightColor, setHighlightColor] = useState('#fef08a');
   const [toast, setToast] = useState({ open: false, message: '', variant: 'info' });
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [imageModalOpen, setImageModalOpen] = useState(false);
+  const [imageUrlDraft, setImageUrlDraft] = useState('');
+  const [imageCaptionDraft, setImageCaptionDraft] = useState('');
+  const [imageWidthDraft, setImageWidthDraft] = useState('100%');
+  const [imageAlignDraft, setImageAlignDraft] = useState('center');
 
   const editableRef = useRef(null);
-  const imageInputRef = useRef(null);
   const savedRangeRef = useRef(null);
   const initialSnapshotRef = useRef({ title: initialTitle, data: initialValue, active: initialActive });
 
   const stats = useDocumentStats(editorData);
   const { copied, copy } = useCopyToClipboard();
-  const { uploadImage, isUploading: isUploadingInlineImage } = useCloudinaryUpload('portfolio/articles');
+  const { uploadImage, uploadMultipleImages, isUploading: isUploadingInlineImage } =
+    useCloudinaryUpload('portfolio/articles');
 
   useEffect(() => {
     setDocTitle(initialTitle);
@@ -557,6 +746,15 @@ export const SharedRichTextEditor = ({
       editableRef.current.innerHTML = initialValue;
     }
   }, [initialTitle, initialValue, initialActive, resolvedDefaultTab]);
+
+  // Keep DOM synchronized whenever returning to Editor view from Preview/Source
+  useEffect(() => {
+    if (activeTab === VIEW_MODES.EDITOR && editableRef.current) {
+      if (editableRef.current.innerHTML !== editorData) {
+        editableRef.current.innerHTML = editorData || '';
+      }
+    }
+  }, [activeTab]);
 
   const isDirty =
     docTitle !== initialSnapshotRef.current.title ||
@@ -577,10 +775,126 @@ export const SharedRichTextEditor = ({
     [onActiveChange]
   );
 
-  const handleFormat = (command, value = null) => {
+  const saveSelection = () => {
+    const selection = window.getSelection();
+    if (selection && selection.rangeCount > 0) {
+      savedRangeRef.current = selection.getRangeAt(0).cloneRange();
+    }
+  };
+
+  const restoreSelection = () => {
+    if (editableRef.current && savedRangeRef.current) {
+      editableRef.current.focus();
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(savedRangeRef.current);
+    }
+  };
+
+  const handleFormat = (command, value = null, shouldFocus = true) => {
+    if (shouldFocus && editableRef.current) {
+      editableRef.current.focus();
+    }
     document.execCommand(command, false, value);
     if (editableRef.current) {
       setEditorData(editableRef.current.innerHTML);
+    }
+  };
+
+  const handleFontSizeChange = (sizePx) => {
+    if (!sizePx || !editableRef.current) return;
+    restoreSelection();
+    editableRef.current.focus();
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) return;
+
+    const range = selection.getRangeAt(0);
+    if (range.collapsed) {
+      const span = document.createElement('span');
+      span.style.fontSize = sizePx;
+      span.innerHTML = '&#8203;';
+      range.insertNode(span);
+      range.setStart(span.firstChild, 1);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    } else {
+      document.execCommand('fontSize', false, '7');
+      editableRef.current.querySelectorAll('font[size="7"]').forEach((fontEl) => {
+        const span = document.createElement('span');
+        span.style.fontSize = sizePx;
+        span.innerHTML = fontEl.innerHTML;
+        fontEl.replaceWith(span);
+      });
+    }
+    setEditorData(editableRef.current.innerHTML);
+  };
+
+  const handleInlineCode = () => {
+    if (!editableRef.current) return;
+    editableRef.current.focus();
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) return;
+    const text = selection.toString();
+    if (!text) return;
+    const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    document.execCommand('insertHTML', false, `<code>${escaped}</code>`);
+    setEditorData(editableRef.current.innerHTML);
+  };
+
+  const handlePaste = async (e) => {
+    const clipboard = e.clipboardData;
+    if (!clipboard) return;
+
+    // 1. Handle direct pasted image files (e.g. screenshots copied to clipboard)
+    const imageFile = Array.from(clipboard.files || []).find((f) =>
+      f.type?.startsWith('image/')
+    );
+    if (imageFile) {
+      e.preventDefault();
+      try {
+        const url = await uploadImage(imageFile, 'portfolio/articles');
+        const safeAlt = String(imageFile.name || 'Pasted image').replace(/"/g, '&quot;');
+        document.execCommand(
+          'insertHTML',
+          false,
+          `<p><img src="${url}" alt="${safeAlt}" style="max-width:100%;border-radius:12px;margin:12px 0;" /></p>`
+        );
+        if (editableRef.current) {
+          setEditorData(editableRef.current.innerHTML);
+        }
+      } catch {
+        // Toast handled in hook
+      }
+      return;
+    }
+
+    e.preventDefault();
+    const rawHtml = clipboard.getData('text/html');
+    const rawText = clipboard.getData('text/plain');
+
+    let htmlToInsert = '';
+    if (!pastePlainText && rawHtml && rawHtml.trim()) {
+      htmlToInsert = sanitizePastedHtml(rawHtml);
+    } else if (rawText) {
+      htmlToInsert = plainTextToPreservedHtml(rawText);
+    }
+
+    if (htmlToInsert) {
+      document.execCommand('insertHTML', false, htmlToInsert);
+      if (editableRef.current) {
+        setEditorData(editableRef.current.innerHTML);
+      }
+    }
+  };
+
+  const handleEditorKeyDown = (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      document.execCommand('insertHTML', false, '&nbsp;&nbsp;&nbsp;&nbsp;');
+      if (editableRef.current) {
+        setEditorData(editableRef.current.innerHTML);
+      }
     }
   };
 
@@ -608,36 +922,89 @@ export const SharedRichTextEditor = ({
     }
   };
 
-  const handleTriggerImageUpload = () => {
+  const insertHtmlAtCursor = (html) => {
+    if (!editableRef.current) return;
+    editableRef.current.focus();
     const selection = window.getSelection();
-    if (selection && selection.rangeCount > 0) {
-      savedRangeRef.current = selection.getRangeAt(0).cloneRange();
+    if (
+      savedRangeRef.current &&
+      editableRef.current.contains(savedRangeRef.current.commonAncestorContainer)
+    ) {
+      selection?.removeAllRanges();
+      selection?.addRange(savedRangeRef.current);
+      savedRangeRef.current = null;
+    } else if (selection) {
+      // Place cursor at the end of editor content if no prior selection existed
+      const range = document.createRange();
+      range.selectNodeContents(editableRef.current);
+      range.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(range);
     }
-    imageInputRef.current?.click();
+
+    document.execCommand('insertHTML', false, html);
+    setEditorData(editableRef.current.innerHTML);
   };
 
-  const handleInlineImageChange = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const buildImageHtml = (url, alt = '', width = '100%', align = 'center') => {
+    const safeUrl = String(url).replace(/"/g, '&quot;');
+    const safeAlt = String(alt || 'Article image').replace(/"/g, '&quot;');
+    const marginStyle =
+      align === 'center'
+        ? 'margin:14px auto;display:block;'
+        : align === 'right'
+        ? 'margin:14px 0 14px auto;display:block;'
+        : 'margin:14px auto 14px 0;display:block;';
+    const imgStyle = `width:${width};max-width:100%;height:auto;border-radius:12px;${marginStyle}`;
 
+    if (alt && alt.trim()) {
+      const escapedCaption = alt
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      return `<figure style="margin:16px 0;text-align:${align};"><img src="${safeUrl}" alt="${safeAlt}" style="${imgStyle}" /><figcaption style="font-size:12px;color:#64748b;font-style:italic;margin-top:6px;">${escapedCaption}</figcaption></figure><p><br></p>`;
+    }
+    return `<p style="text-align:${align};"><img src="${safeUrl}" alt="${safeAlt}" style="${imgStyle}" /></p><p><br></p>`;
+  };
+
+  const handleOpenImageModal = () => {
+    saveSelection();
+    setImageUrlDraft('');
+    setImageCaptionDraft('');
+    setImageWidthDraft('100%');
+    setImageAlignDraft('center');
+    setImageModalOpen(true);
+  };
+
+  const handleConfirmInsertImage = (e) => {
+    e?.preventDefault?.();
+    const trimmedUrl = imageUrlDraft.trim();
+    if (!trimmedUrl) {
+      showToast('Please upload an image or enter a valid image URL.', 'error');
+      return;
+    }
+    const html = buildImageHtml(trimmedUrl, imageCaptionDraft, imageWidthDraft, imageAlignDraft);
+    setImageModalOpen(false);
+    setTimeout(() => {
+      insertHtmlAtCursor(html);
+    }, 30);
+  };
+
+  const handleEditorDrop = async (e) => {
+    const imageFiles = Array.from(e.dataTransfer?.files || []).filter(
+      (f) => f.type?.startsWith('image/') || f.name?.toLowerCase().endsWith('.svg')
+    );
+    if (imageFiles.length === 0) return;
+
+    e.preventDefault();
     try {
-      const url = await uploadImage(file, 'portfolio/articles');
-      if (editableRef.current) {
-        editableRef.current.focus();
-        if (savedRangeRef.current) {
-          const selection = window.getSelection();
-          selection?.removeAllRanges();
-          selection?.addRange(savedRangeRef.current);
-          savedRangeRef.current = null;
-        }
-        const safeAlt = String(file.name || 'Article image').replace(/"/g, '&quot;');
-        const imgHtml = `<p><img src="${url}" alt="${safeAlt}" style="max-width:100%;border-radius:12px;margin:12px 0;" /></p>`;
-        document.execCommand('insertHTML', false, imgHtml);
-        setEditorData(editableRef.current.innerHTML);
-      }
+      const urls = await uploadMultipleImages(imageFiles, 'portfolio/articles');
+      const combinedHtml = urls
+        .map((url, idx) => buildImageHtml(url, imageFiles[idx]?.name || 'Article image'))
+        .join('');
+      insertHtmlAtCursor(combinedHtml);
     } catch {
-      // Error toast already handled in useCloudinaryUpload
+      // Toast handled in hook
     }
   };
 
@@ -752,9 +1119,11 @@ export const SharedRichTextEditor = ({
               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
               color: #0f172a;
               background: #ffffff;
-              line-height: 1.6;
+              line-height: 1.75;
               padding: 12mm 14mm; /* Clean, minimal document padding without wasting space */
               margin: 0;
+              tab-size: 4;
+              word-break: break-word;
               -webkit-print-color-adjust: exact;
               print-color-adjust: exact;
             }
@@ -770,7 +1139,24 @@ export const SharedRichTextEditor = ({
             h1 { font-size: 1.5rem; font-weight: 700; margin: 1rem 0 0.4rem; }
             h2 { font-size: 1.25rem; font-weight: 700; margin: 0.9rem 0 0.35rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.2rem; }
             h3 { font-size: 1.1rem; font-weight: 600; margin: 0.75rem 0 0.3rem; }
+            h4 { font-size: 1rem; font-weight: 600; margin: 0.65rem 0 0.25rem; }
             p { margin: 0.4rem 0; }
+            u { text-decoration: underline; text-underline-offset: 3px; }
+            s, del { text-decoration: line-through; }
+            mark { background-color: #fef08a; color: #0f172a; padding: 0.1em 0.25em; border-radius: 3px; }
+            sub, sup { font-size: 0.75em; line-height: 0; position: relative; vertical-align: baseline; }
+            sup { top: -0.5em; }
+            sub { bottom: -0.25em; }
+            code {
+              background: #f1f5f9;
+              color: #be185d;
+              padding: 1px 5px;
+              border-radius: 4px;
+              font-family: monospace;
+              font-size: 0.88em;
+            }
+            pre code { background: transparent; color: inherit; padding: 0; }
+            hr { border: none; border-top: 1px solid #cbd5e1; margin: 1rem 0; }
             blockquote {
               border-left: 3.5px solid #0d9488;
               background: #f0fdfa;
@@ -936,7 +1322,7 @@ export const SharedRichTextEditor = ({
 
         {/* Toolbar (Only visible in Editor view) */}
         {activeTab === VIEW_MODES.EDITOR && (
-          <div className="px-6 py-2 border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/90 flex flex-wrap items-center gap-1.5">
+          <div className="px-4 sm:px-6 py-2.5 border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/90 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => handleFormat('undo')}
@@ -954,6 +1340,55 @@ export const SharedRichTextEditor = ({
               <RotateCw className="w-3.5 h-3.5" />
             </button>
             <span className="w-px h-4 bg-slate-300 dark:bg-zinc-700 mx-1" />
+
+            {/* Block Style & Font Size Selectors */}
+            <select
+              aria-label="Block Format"
+              defaultValue=""
+              onMouseDown={saveSelection}
+              onChange={(e) => {
+                if (e.target.value) {
+                  restoreSelection();
+                  handleFormat('formatBlock', e.target.value);
+                  e.target.value = '';
+                }
+              }}
+              className="px-2 py-1 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 outline-none focus:border-teal-500 cursor-pointer"
+            >
+              <option value="" disabled>
+                Format
+              </option>
+              <option value="<p>">Paragraph</option>
+              <option value="<h1>">Heading 1</option>
+              <option value="<h2>">Heading 2</option>
+              <option value="<h3>">Heading 3</option>
+              <option value="<h4>">Heading 4</option>
+              <option value="<blockquote>">Quote</option>
+              <option value="<pre>">Code Block</option>
+            </select>
+
+            <select
+              aria-label="Font Size"
+              defaultValue=""
+              onMouseDown={saveSelection}
+              onChange={(e) => {
+                if (e.target.value) {
+                  handleFontSizeChange(e.target.value);
+                  e.target.value = '';
+                }
+              }}
+              className="px-2 py-1 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 outline-none focus:border-teal-500 cursor-pointer"
+            >
+              <option value="" disabled>
+                Size
+              </option>
+              <option value="12px">12px (Small)</option>
+              <option value="14px">14px (Normal)</option>
+              <option value="16px">16px (Medium)</option>
+              <option value="18px">18px (Large)</option>
+              <option value="22px">22px (XL)</option>
+              <option value="28px">28px (2XL)</option>
+            </select>
 
             <button
               type="button"
@@ -981,11 +1416,11 @@ export const SharedRichTextEditor = ({
             </button>
             <button
               type="button"
-              onClick={() => handleFormat('formatBlock', '<p>')}
-              className="px-2 py-1 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-xs font-semibold text-slate-700 dark:text-zinc-300"
-              title="Paragraph"
+              onClick={() => handleFormat('formatBlock', '<h4>')}
+              className="p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300"
+              title="Heading 4"
             >
-              P
+              <Heading4 className="w-4 h-4" />
             </button>
             <span className="w-px h-4 bg-slate-300 dark:bg-zinc-700 mx-1" />
 
@@ -1023,11 +1458,79 @@ export const SharedRichTextEditor = ({
             </button>
             <button
               type="button"
+              onClick={() => handleFormat('subscript')}
+              className="p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300"
+              title="Subscript"
+            >
+              <Subscript className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleFormat('superscript')}
+              className="p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300"
+              title="Superscript"
+            >
+              <Superscript className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleInlineCode}
+              className="px-1.5 py-1 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-[11px] font-mono font-bold text-slate-700 dark:text-zinc-300"
+              title="Inline Code"
+            >
+              {'`c`'}
+            </button>
+            <button
+              type="button"
               onClick={() => handleFormat('formatBlock', '<pre>')}
               className="p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300"
               title="Code Block"
             >
               <Code className="w-3.5 h-3.5" />
+            </button>
+
+            {/* Text Color & Highlight Picker */}
+            <label
+              title="Text Color"
+              onMouseDown={saveSelection}
+              className="inline-flex items-center gap-1 p-1 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300 cursor-pointer"
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <input
+                type="color"
+                value={textColor}
+                onChange={(e) => {
+                  setTextColor(e.target.value);
+                  restoreSelection();
+                  handleFormat('foreColor', e.target.value, false);
+                }}
+                className="w-3.5 h-3.5 p-0 border-0 bg-transparent cursor-pointer"
+              />
+            </label>
+            <label
+              title="Highlight Color"
+              onMouseDown={saveSelection}
+              className="inline-flex items-center gap-1 p-1 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300 cursor-pointer"
+            >
+              <Highlighter className="w-3.5 h-3.5" />
+              <input
+                type="color"
+                value={highlightColor}
+                onChange={(e) => {
+                  setHighlightColor(e.target.value);
+                  restoreSelection();
+                  handleFormat('hiliteColor', e.target.value, false);
+                }}
+                className="w-3.5 h-3.5 p-0 border-0 bg-transparent cursor-pointer"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => handleFormat('removeFormat')}
+              className="p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300"
+              title="Clear Formatting"
+            >
+              <RemoveFormatting className="w-3.5 h-3.5" />
             </button>
             <span className="w-px h-4 bg-slate-300 dark:bg-zinc-700 mx-1" />
 
@@ -1046,6 +1549,22 @@ export const SharedRichTextEditor = ({
               title="Numbered List"
             >
               <ListOrdered className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleFormat('outdent')}
+              className="p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300"
+              title="Decrease Indent"
+            >
+              <IndentDecrease className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleFormat('indent')}
+              className="p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300"
+              title="Increase Indent"
+            >
+              <IndentIncrease className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
@@ -1075,31 +1594,33 @@ export const SharedRichTextEditor = ({
             </button>
             <button
               type="button"
+              onClick={() => handleFormat('unlink')}
+              className="p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300"
+              title="Remove Link"
+            >
+              <Unlink className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={handleInsertTable}
               className="p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300"
               title="Insert Table"
             >
               <Table className="w-3.5 h-3.5" />
             </button>
-            <input
-              ref={imageInputRef}
-              type="file"
-              accept="image/*,.svg"
-              onChange={handleInlineImageChange}
-              className="hidden"
-            />
             <button
               type="button"
               disabled={isUploadingInlineImage}
-              onClick={handleTriggerImageUpload}
-              className="inline-flex items-center gap-1 p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300 disabled:opacity-50"
-              title="Upload & Insert Image"
+              onClick={handleOpenImageModal}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 hover:bg-teal-50 dark:hover:bg-teal-950/50 rounded-lg text-xs font-semibold text-teal-700 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/80 bg-teal-50/60 dark:bg-teal-950/30 disabled:opacity-50 cursor-pointer transition-colors"
+              title="Insert Image (Upload or URL)"
             >
               {isUploadingInlineImage ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />
               ) : (
                 <ImageIcon className="w-3.5 h-3.5" />
               )}
+              <span>Add Image</span>
             </button>
             <span className="w-px h-4 bg-slate-300 dark:bg-zinc-700 mx-1" />
 
@@ -1127,6 +1648,31 @@ export const SharedRichTextEditor = ({
             >
               <AlignRight className="w-3.5 h-3.5" />
             </button>
+            <button
+              type="button"
+              onClick={() => handleFormat('justifyFull')}
+              className="p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 rounded text-slate-700 dark:text-zinc-300"
+              title="Justify"
+            >
+              <AlignJustify className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPastePlainText((prev) => !prev)}
+              title={
+                pastePlainText
+                  ? 'Plain Text Paste active (click to preserve exact rich formatting on paste)'
+                  : 'Rich Paste active (preserves exact copied formatting; click to paste plain text only)'
+              }
+              className={`ml-auto px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                pastePlainText
+                  ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300'
+                  : 'bg-teal-50 dark:bg-teal-950/50 border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300'
+              }`}
+            >
+              {pastePlainText ? 'Paste: Plain Text' : 'Paste: Keep Style'}
+            </button>
           </div>
         )}
 
@@ -1137,10 +1683,18 @@ export const SharedRichTextEditor = ({
               <div
                 ref={editableRef}
                 contentEditable={!disabled}
+                suppressContentEditableWarning
                 onInput={(e) => setEditorData(e.currentTarget.innerHTML)}
+                onPaste={handlePaste}
+                onDragOver={(e) => {
+                  if (e.dataTransfer?.types?.includes('Files')) {
+                    e.preventDefault();
+                  }
+                }}
+                onDrop={handleEditorDrop}
+                onKeyDown={handleEditorKeyDown}
                 data-placeholder={placeholder}
-                className="rte-prose-editor w-full max-w-4xl mx-auto bg-white dark:bg-[#0f0f11] text-slate-900 dark:text-zinc-100 p-8 rounded-2xl border border-slate-200 dark:border-zinc-800 shadow-sm leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: initialValue }}
+                className="rte-prose-editor ck-content w-full max-w-4xl mx-auto bg-white dark:bg-[#0f0f11] text-slate-900 dark:text-zinc-100 p-8 rounded-2xl border border-slate-200 dark:border-zinc-800 shadow-sm leading-relaxed"
               />
             </div>
           )}
@@ -1164,9 +1718,11 @@ export const SharedRichTextEditor = ({
           )}
 
           {activeTab === VIEW_MODES.HTML && (
-            <div className="bg-slate-950 dark:bg-black text-slate-100 p-6 font-mono text-xs overflow-x-auto min-h-[480px]">
+            <div className="bg-slate-950 dark:bg-black text-slate-100 p-6 font-mono text-xs overflow-x-auto min-h-[480px] flex flex-col">
               <div className="flex justify-between items-center mb-4 text-slate-400 border-b border-slate-800 pb-3">
-                <span className="font-semibold text-slate-300 tracking-wide">HTML SOURCE OUTPUT</span>
+                <span className="font-semibold text-slate-300 tracking-wide">
+                  HTML SOURCE EDITOR (LIVE SYNC)
+                </span>
                 <button
                   type="button"
                   onClick={() => copy(editorData || '')}
@@ -1183,9 +1739,14 @@ export const SharedRichTextEditor = ({
                   )}
                 </button>
               </div>
-              <pre className="whitespace-pre-wrap leading-relaxed break-words">
-                {editorData || '<!-- Document is empty -->'}
-              </pre>
+              <textarea
+                value={editorData || ''}
+                onChange={(e) => setEditorData(e.target.value)}
+                disabled={disabled}
+                spellCheck={false}
+                placeholder="<!-- Enter or paste raw HTML here -->"
+                className="w-full flex-1 min-h-[400px] bg-transparent text-slate-100 font-mono text-xs leading-relaxed outline-none resize-y border border-slate-800 rounded-xl p-4 focus:border-teal-500"
+              />
             </div>
           )}
         </div>
@@ -1216,6 +1777,108 @@ export const SharedRichTextEditor = ({
         onConfirm={confirmClear}
         onCancel={() => setConfirmOpen(false)}
       />
+
+      {/* Insert Image Modal */}
+      {imageModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-sm"
+          onClick={() => setImageModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-2xl p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800 pb-3">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Insert Image into Article
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImageModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <ImageUpload
+              label="Upload Image or Paste Image URL"
+              folder="portfolio/articles"
+              value={imageUrlDraft}
+              onChange={setImageUrlDraft}
+              previewClassName="w-24 h-20 rounded-xl"
+              placeholder="https://res.cloudinary.com/... or https://..."
+            />
+
+            <div>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                Caption / Alt Text (Optional)
+              </label>
+              <input
+                type="text"
+                value={imageCaptionDraft}
+                onChange={(e) => setImageCaptionDraft(e.target.value)}
+                placeholder="Describe this image or diagram..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-slate-900 dark:text-zinc-100 outline-none focus:border-teal-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                  Image Width
+                </label>
+                <select
+                  value={imageWidthDraft}
+                  onChange={(e) => setImageWidthDraft(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-slate-900 dark:text-zinc-100 outline-none focus:border-teal-500"
+                >
+                  <option value="100%">Full Width (100%)</option>
+                  <option value="75%">Large (75%)</option>
+                  <option value="50%">Medium (50%)</option>
+                  <option value="35%">Compact (35%)</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                  Alignment
+                </label>
+                <select
+                  value={imageAlignDraft}
+                  onChange={(e) => setImageAlignDraft(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs text-slate-900 dark:text-zinc-100 outline-none focus:border-teal-500"
+                >
+                  <option value="center">Center</option>
+                  <option value="left">Left</option>
+                  <option value="right">Right</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setImageModalOpen(false)}
+                className="px-3.5 py-2 text-xs font-semibold rounded-xl text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmInsertImage}
+                className="px-4 py-2 text-xs font-semibold rounded-xl text-white bg-teal-600 hover:bg-teal-700 cursor-pointer shadow-xs"
+              >
+                Insert Image
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

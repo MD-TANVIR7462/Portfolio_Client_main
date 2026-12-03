@@ -2,6 +2,7 @@ import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Home } from '../pages/Home';
 import { Login } from '../pages/Login';
+import { AllProjects } from '../pages/AllProjects';
 import { ProjectDetails } from '../pages/ProjectDetails';
 import { BlogDetails } from '../pages/BlogDetails';
 import { CourseDetails } from '../pages/CourseDetails';
@@ -27,6 +28,7 @@ export const AppRoutes = () => {
       {/* Public Pages */}
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/projects" element={<AllProjects />} />
       <Route path="/projects/:slug" element={<ProjectDetails />} />
       <Route path="/blog/:slug" element={<BlogDetails />} />
       <Route path="/courses/:slug" element={<CourseDetails />} />

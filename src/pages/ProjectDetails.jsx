@@ -75,7 +75,7 @@ export const ProjectDetails = () => {
         {/* Navigation Breadcrumb */}
         <Breadcrumbs
           items={[
-            { label: 'Featured Projects', to: '/#projects' },
+            { label: 'All Projects', to: '/projects' },
             { label: project?.title || 'Case Study' },
           ]}
         />
